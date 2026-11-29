@@ -46,7 +46,7 @@ const Login = {
           </button>
           <button type="button" id="tab-b2c" class="lg-card" onclick="Login.setTab('b2c')">
             <span class="lg-ico" style="background:#ecfdf5; color:#047857;"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg></span>
-            <span class="lg-txt"><b>혼자 일하는 매니저예요</b><small>개인 매니저 · 무료로 바로 시작해요</small></span>${chev}
+            <span class="lg-txt"><b>혼자 일하는 매니저예요</b><small>${U.iosApp() ? '개인 매니저 · 바로 시작해요' : '개인 매니저 · 무료로 바로 시작해요'}</small></span>${chev}
           </button>
           <button type="button" id="demo-login-btn" ${Login.isDevHost() ? '' : 'hidden'} onclick="Login.demoLogin('ceo')" class="lg-demo">⚡ 테스트 대표 계정 1초 둘러보기 (데모)</button>
         </div>
@@ -54,10 +54,10 @@ const Login = {
         <!-- 2-1) 소속 매니저: 사내 계정 -->
         <div id="login-b2b-section" class="lg-step" style="display:none;">
           ${back}
-          <h2 class="lg-h2">사내 계정으로 로그인</h2>
+          <h2 class="lg-h2">이메일 계정으로 로그인</h2>
           <div class="lg-box">
             <form id="form-supabase-login" novalidate onsubmit="Login.handleEmailLogin(event)" style="display:flex; flex-direction:column; gap:12px;">
-              <label class="lg-label">사내 이메일
+              <label class="lg-label">이메일
                 <input type="email" id="login-email" class="form-input" placeholder="name@company.com" autocomplete="${Login._fresh() ? 'off' : 'username'}" required style="${inputStyle}" /></label>
               <label class="lg-label">비밀번호
                 <input type="password" id="login-pw" class="form-input" placeholder="비밀번호" autocomplete="${Login._fresh() ? 'new-password' : 'current-password'}" required style="${inputStyle}" /></label>
@@ -82,7 +82,8 @@ const Login = {
               Apple로 계속하기
             </button>` : ''}
             <div id="google_btn_wrapper"></div>
-            <div class="lg-hint">${window.PROMO && PROMO.isFree() ? '출시 기념 · ' + PROMO.text() + ' (모든 기능)' : '아티스트 1명까지 무료예요'}</div>
+            <button type="button" class="lg-link" onclick="Login.setTab('b2b')" style="background:none;border:0;color:#5B616E;font-size:13px;text-decoration:underline;padding:4px;cursor:pointer;">이메일 계정이 있어요 (테스트·심사용 계정 포함)</button>
+            ${U.iosApp() ? '' : `<div class="lg-hint">${window.PROMO && PROMO.isFree() ? '출시 기념 · ' + PROMO.text() + ' (모든 기능)' : '아티스트 1명까지 무료예요'}</div>`}
           </div>
         </div>
 
@@ -143,6 +144,8 @@ const Login = {
   initOAuth() {
     const wrap = document.getElementById('google_btn_wrapper');
     if (!wrap) return;
+    // 아이폰 앱(WKWebView) 안에서는 Google이 로그인을 막음 → 버튼을 숨김 (카카오·Apple·이메일은 그대로)
+    if (U.iosApp()) { wrap.replaceChildren(); wrap.style.display = 'none'; return; }
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'btn-social btn-google lg-primary';
@@ -150,6 +153,24 @@ const Login = {
     button.textContent = 'Google로 시작하기';
     button.addEventListener('click', () => this.startOAuth('google'));
     wrap.replaceChildren(button);
+    // 서버에서 Google 로그인이 아직 꺼져 있으면 버튼을 아예 숨김 ('준비 중' 버튼은 스토어 심사에서 고장으로 보임 · 11-28)
+    this.providerEnabled('google').then(on => { if (on === false) { wrap.replaceChildren(); wrap.style.display = 'none'; } });
+  },
+
+  // 로그인 서버 설정에서 소셜 로그인이 켜져 있는지 (true/false, 모르면 null)
+  async providerEnabled(provider) {
+    try {
+      if (!this._authSettings) {
+        const sc = window.SupabaseClient;
+        if (!sc) return null;
+        const base = localStorage.getItem(sc.STORAGE_KEY_URL) || sc.DEFAULT_URL;
+        const key = localStorage.getItem(sc.STORAGE_KEY_ANON_KEY) || sc.DEFAULT_KEY;
+        this._authSettings = fetch(base + '/auth/v1/settings', { headers: { apikey: key } }).then(r => r.ok ? r.json() : null).catch(() => null);
+      }
+      const st = await this._authSettings;
+      const v = st && st.external ? st.external[provider] : undefined;
+      return typeof v === 'boolean' ? v : null;
+    } catch (e) { return null; }
   },
 
   async startOAuth(provider) {

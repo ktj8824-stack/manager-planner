@@ -2277,7 +2277,47 @@ document.addEventListener('DOMContentLoaded', () => {
   setInterval(() => { try { renderKPI(); } catch (e) {} }, 60000);
 
   // ── 뷰 렌더링 라우터 ──
+  // 보고 있는 날짜가 오늘인지 한눈에 (11-28): 오늘이면 '오늘' 표시 + 오늘 버튼은 흐리게,
+  //  다른 날이면 '3일 뒤'·'2일 전' 표시 + 버튼은 '오늘로' 로 눈에 띄게
+  function updateTodayMark() {
+    try {
+      const btn = el.btnToday;
+      const now = new Date(); const cur = state.currentDate; const v = state.currentView;
+      const day0 = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+      const diff = Math.round((day0(cur) - day0(now)) / 864e5);
+      let isNow, rel = '';
+      if (v === 'month') { const md = (cur.getFullYear() - now.getFullYear()) * 12 + cur.getMonth() - now.getMonth(); isNow = md === 0; rel = isNow ? '이번 달' : md === 1 ? '다음 달' : md === -1 ? '지난달' : md > 0 ? `${md}달 뒤` : `${-md}달 전`; }
+      else if (v === 'week') { const ws = (d) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate()); x.setDate(x.getDate() - x.getDay()); return x.getTime(); }; const wd = Math.round((ws(cur) - ws(now)) / (7 * 864e5)); isNow = wd === 0; rel = isNow ? '이번 주' : wd === 1 ? '다음 주' : wd === -1 ? '지난주' : wd > 0 ? `${wd}주 뒤` : `${-wd}주 전`; }
+      else { isNow = diff === 0; rel = isNow ? '오늘' : diff === 1 ? '내일' : diff === -1 ? '어제' : diff > 0 ? `${diff}일 뒤` : `${-diff}일 전`; }
+      // 날짜 두 줄: 위 작은 글씨 '2026년 · 5일 뒤', 아래 큰 글씨 '12월 3일 (목)' → 오른쪽에 캘린더 버튼 자리 (11-28)
+      const h = el.currentDateText;
+      if (h) {
+        const raw = h.dataset.raw && h.querySelector('.cdt-d') ? h.dataset.raw : h.textContent;
+        const m = /^(\d{4})년\s*(.*)$/.exec(String(raw).trim());
+        h.dataset.raw = raw;
+        // 월간(일 없음)은 '2026년 12월' 한 줄, 날짜가 있는 화면만 두 줄 (11-28)
+        if (m && !/일/.test(m[2] || '')) {
+          h.innerHTML = `<span class="cdt-one"></span><span id="date-rel-chip" class="date-rel-chip"></span>`;
+          h.querySelector('.cdt-one').textContent = `${m[1]}년 ${m[2] || ''}`.trim();
+          h.classList.add('one');
+        } else if (m) {
+          h.classList.remove('one');
+          // '5일 뒤' 표시는 날짜(12월 3일 (목)) 옆에 — 월간 '다음 달'과 같은 자리 (11-28)
+          h.innerHTML = `<small class="cdt-y">${m[1]}년</small><span class="cdt-row"><span class="cdt-d"></span><span id="date-rel-chip" class="date-rel-chip"></span></span>`;
+          h.querySelector('.cdt-d').textContent = m[2] || '';
+        }
+      }
+      const chip2 = document.getElementById('date-rel-chip');
+      if (chip2) { chip2.textContent = rel; chip2.hidden = !rel; chip2.classList.toggle('now', !!isNow); }
+      if (btn) { btn.textContent = '오늘'; btn.classList.toggle('is-now', !!isNow); btn.classList.toggle('go-now', !isNow); btn.setAttribute('aria-pressed', isNow ? 'true' : 'false'); }
+    } catch (e) { }
+  }
+
   async function renderCurrentView() {
+    try { await renderCurrentViewInner(); } finally { updateTodayMark(); }
+  }
+
+  async function renderCurrentViewInner() {
     if (state.currentView === 'month') {
       await renderMonthView();
     } else if (state.currentView === 'week') {
@@ -2326,6 +2366,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const artists = await window.hqStore.getArtists();
     let allSchedules = await window.hqStore.getSchedules();
+    const monthAll = allSchedules;   // 아래 아티스트 표(범례)는 고르기 전 전체 기준으로
     if (state.selectedArtistFilter !== 'ALL') {
       allSchedules = allSchedules.filter(s => matchArtistSchedule(s, state.selectedArtistFilter, artists));
     }
@@ -2359,13 +2400,17 @@ document.addEventListener('DOMContentLoaded', () => {
       const more = daySchedules.length > 3 ? `<div class="mv2-more">+${daySchedules.length - 3}개 더</div>` : '';
       html += `<div class="cal-cell mv2-cell ${isToday ? 'today' : ''}" data-date="${esc(dateStr)}"><span class="mv2-num ${dow === 0 ? 'sun' : dow === 6 ? 'sat' : ''}">${esc(day)}</span><div class="cell-events">${rows}${more}</div></div>`;
     }
-    const used = new Map();
-    allSchedules.filter(s => s.date && s.date.startsWith(`${year}-${String(month + 1).padStart(2, '0')}`)).forEach(s => {
+    // 아래 아티스트 표: 누르면 그 아티스트 일정만, 다시 누르거나 '전체'를 누르면 모두 (11-28)
+    const used = new Map();   // id → [이름, 색]
+    monthAll.filter(s => s.date && s.date.startsWith(`${year}-${String(month + 1).padStart(2, '0')}`)).forEach(s => {
       const c = artColorOf(s);
-      if (c.all) used.set('전원', '#52525b');
-      else { const a = artists.find(x => x.id === s.artistId); if (a) used.set(String(a.name).replace(/\s*\([^)]*\)\s*$/, ''), a.color || '#4C57D6'); }
+      if (c.all) used.set('ALL', ['전원', '#52525b']);
+      else { const a = artists.find(x => x.id === s.artistId); if (a) used.set(a.id, [String(a.name).replace(/\s*\([^)]*\)\s*$/, ''), a.color || '#4C57D6']); }
     });
-    html += `</div>${used.size ? `<div class="mv2-legend">${[...used].map(([n, c]) => `<span><i style="background:${esc(c)}"></i>${esc(n)}</span>`).join('')}</div>` : ''}</div>`;
+    const curF = state.selectedArtistFilter || 'ALL';
+    const legend = [...used].filter(([id]) => id !== 'ALL').map(([id, [n, c]]) => `<button type="button" class="mv2-lg${curF === id ? ' on' : ''}" data-legend-art="${esc(id)}" aria-pressed="${curF === id}"><i style="background:${esc(c)}"></i>${esc(n)}</button>`).join('');
+    const allBtn = `<button type="button" class="mv2-lg${curF === 'ALL' ? ' on' : ''}" data-legend-art="ALL" aria-pressed="${curF === 'ALL'}"><i style="background:#52525b"></i>전체</button>`;
+    html += `</div>${used.size ? `<div class="mv2-legend">${allBtn}${legend}</div>${curF !== 'ALL' ? '<div class="mv2-lg-hint">전원(전체 회의 등) 일정은 같이 보여요</div>' : ''}` : ''}</div>`;
     el.scheduleViewport.innerHTML = html;
   }
 
@@ -2465,6 +2510,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const clean = (l) => String(l || '').replace(/^\[[^\]]+\]\s*/, '');
     const ticks = []; for (let h = H0; h < H1; h += 2) ticks.push(`<span style="left:${pct(h * 60)}%">${String(h).padStart(2, '0')}시</span>`);
 
+    const mobileRows = [];   // 휴대폰용: 아티스트별 일정 카드 (막대 대신)
+    const hm = (min) => { const v = ((min % 1440) + 1440) % 1440; return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`; };
     const rows = showArtists.map(art => {
       const artSch = schedules.filter(s => matchArtistSchedule(s, art.id, artists)).sort((x, z) => String(x.startTime || '').localeCompare(String(z.startTime || '')));
       let anyLate = false, moveLate = false;
@@ -2499,17 +2546,57 @@ document.addEventListener('DOMContentLoaded', () => {
       const seenAt = artSch.map(changeSeenAt).filter(Boolean).pop();
       const sub = mgr ? (anyLate ? `${mgr.managerName} · ${moveLate ? '지연' : '응답 없음'}` : mgr.managerName + (seenAt ? ` · 매니저 확인 ${seenAt}` : '')) : '';
       const barHtml = bars.map(b => `<div class="cal-event-pill gv2-bar ${b.cls}${b.main ? ' main' : ''}" data-sch-id="${esc(b.id)}" title="${esc(b.label)}" style="left:${pct(b.a0)}%; width:${Math.max(0.8, pct(b.a1) - pct(b.a0))}%">${esc(b.label)}</div>`).join('');
+      mobileRows.push({ art, sub, anyLate, items: artSch.map(sch => {
+        const mine = bars.filter(x => x.id === sch.id);
+        const main = mine.find(x => x.main) || {};
+        return { sch, main, steps: mine.filter(x => !x.main) };
+      }) });
       return `<div class="gv2-row${anyLate ? ' late' : ''}">
         <div class="gv2-who"><span class="gv2-dot" style="background:${esc(art.color || '#4C57D6')}"></span><span><b>${esc(String(art.name || '').replace(/\s*\([^)]*\)\s*$/, ''))}</b><small class="${anyLate ? 'bad' : ''}">${esc(sub)}</small></span></div>
         <div class="gv2-track">${barHtml || '<span class="gv2-none">오늘 일정 없음</span>'}${isToday && nowMin >= H0 * 60 ? `<i class="gv2-now" style="left:${pct(nowMin)}%"></i>` : ''}</div>
       </div>`;
     }).join('');
     const nowTxt = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+    // 휴대폰: 06~24시 막대는 칸이 너무 작아 '기상'·'픽업' 글자가 잘림 → 아티스트별로 그날 동선을 세로 카드로 (11-28)
+    if (window.matchMedia && window.matchMedia('(max-width: 640px)').matches) {
+      const ST = { plan: '예정', live: '진행 중', late: '지연', done: '완료' };
+      const cards = mobileRows.map(r => {
+        const nm = esc(String(r.art.name || '').replace(/\s*\([^)]*\)\s*$/, ''));
+        const head = `<div class="gv2m-who"><span class="gv2-dot" style="background:${esc(r.art.color || '#4C57D6')}"></span><b>${nm}</b>${r.sub ? `<small class="${r.anyLate ? 'bad' : ''}">${esc(r.sub)}</small>` : ''}</div>`;
+        if (!r.items.length) return `<div class="gv2m-art gv2m-noitem">${head}<span class="gv2m-none">일정 없음</span></div>`;
+        const items = r.items.map(it => {
+          const sch = it.sch; const m = it.main;
+          const steps = it.steps.map(st => `<li class="${st.cls}"><time>${hm(st.a0)}</time><span>${esc(st.label)}</span></li>`).join('');
+          const range = `${esc(String(sch.startTime || '').slice(0, 5))}${sch.endTime ? '–' + esc(String(sch.endTime).slice(0, 5)) : ''}`;
+          return `<div class="cal-event-pill gv2m-card ${m.cls || 'plan'}" data-sch-id="${esc(sch.id)}">
+            <div class="gv2m-top"><span class="gv2m-time">${range}</span><span class="gv2m-st ${m.cls || 'plan'}">${ST[m.cls] || '예정'}</span></div>
+            <div class="gv2m-title">${esc(m.label || sch.title || '')}</div>
+            ${sch.location ? `<div class="gv2m-loc">${esc(String(sch.location).replace(/\s*\([^)]*\)\s*$/, ''))}</div>` : ''}
+            ${steps ? `<ol class="gv2m-steps">${steps}</ol>` : ''}
+          </div>`;
+        }).join('');
+        return `<div class="gv2m-art${r.anyLate ? ' late' : ''}">${head}${items}</div>`;
+      }).join('');
+      el.scheduleViewport.innerHTML = `<div class="gv2m">${cards || '<div class="gv2-empty">등록된 아티스트가 없어요.</div>'}</div>`;
+      return;
+    }
     el.scheduleViewport.innerHTML = `<div class="gv2"><div class="gv2-in">
       <div class="gv2-row head"><div class="gv2-who"></div><div class="gv2-ticks">${ticks.join('')}</div></div>
       ${rows || '<div class="gv2-empty">등록된 아티스트가 없어요.</div>'}
       <div class="gv2-legend"><span><i class="plan"></i>예정</span><span><i class="live"></i>진행 · 이동 중</span><span><i class="late"></i>지연 · 미확인</span><span><i class="done"></i>완료</span>${isToday ? `<span><i class="nowk"></i>지금 ${nowTxt}</span>` : ''}</div>
     </div></div>`;
+    // 휴대폰처럼 좁은 화면: 06시부터만 보여서 오후 일정이 화면 밖에 있으면 '없는 것'처럼 보임 (11-28)
+    //  → 오늘이면 지금 시각, 아니면 그날 가장 이른 막대가 보이게 가로 스크롤을 옮김
+    try {
+      const box = el.scheduleViewport.querySelector('.gv2');
+      if (box && box.scrollWidth > box.clientWidth + 4) {
+        const all = [...box.querySelectorAll('.gv2-bar')].map(b => parseFloat(b.style.left) || 0);
+        const target = isToday && nowMin >= H0 * 60 ? Math.max(0, pct(nowMin) - 8) : (all.length ? Math.max(0, Math.min(...all) - 3) : 0);
+        const track = box.querySelector('.gv2-track, .gv2-ticks');
+        const tw = track ? track.getBoundingClientRect().width : 0;
+        if (tw && target > 0) box.scrollLeft = Math.round(tw * target / 100);
+      }
+    } catch (e) { }
   }
 
   // ── 4. 실시간 관제 칸반 보드 뷰 (Kanban View) ──
@@ -3530,6 +3617,13 @@ document.addEventListener('DOMContentLoaded', () => {
       renderCurrentView();
     });
 
+    // 휴대폰 ↔ PC 폭이 바뀌면 하루 막대를 다시 그림 (세로 카드 ↔ 가로 막대)
+    try { const mq = window.matchMedia('(max-width: 640px)'); const re = () => { if (state.currentView === 'gantt') renderCurrentView(); }; mq.addEventListener ? mq.addEventListener('change', re) : mq.addListener(re); } catch (e) { }
+
+    // 날짜 옆 '캘린더' 버튼: 어느 탭(지도·분석 등)에 있어도 바로 월간 캘린더로 (11-28)
+    const calJump = document.getElementById('btn-open-month');
+    if (calJump) calJump.addEventListener('click', () => { const t = document.getElementById('btn-view-month'); if (t) t.click(); });
+
     // 사이드바 아티스트 필터 클릭 위임
     el.artistFilterList.addEventListener('click', (e) => {
       const chip = e.target.closest('.artist-chip');
@@ -3730,6 +3824,14 @@ document.addEventListener('DOMContentLoaded', () => {
     // 일정 클릭 위임
     el.scheduleViewport.addEventListener('click', (e) => {
       if (popover) { popover.style.display = 'none'; popover.style.opacity = '0'; }
+      const lg = e.target.closest('[data-legend-art]');
+      if (lg) {
+        const id = lg.dataset.legendArt;
+        state.selectedArtistFilter = (id === 'ALL' || state.selectedArtistFilter === id) ? 'ALL' : id;
+        try { renderSidebar(); } catch (x) { }
+        renderCurrentView();
+        return;
+      }
       const pill = e.target.closest('.cal-event-pill');
       if (pill && pill.dataset.schId) {
         openScheduleDetailModal(pill.dataset.schId);
