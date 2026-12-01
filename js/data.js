@@ -116,6 +116,14 @@ const STAFF_PICKS = {
 const GOLFER_PICKS = STAFF_PICKS; // 레거시 참조 호환성 유지
 
 /* ── App State ── */
+/** 샵(헤어·메이크업·스타일링) 경유 단계인지 — [메인 일정]·[현장 …] 단계는 제목에 '헤어·메이크업·샵·스타일링'이 들어 있어도 샵 단계가 아님
+ *  (12-02 점검 R22: 제목이 '루나스 헤어·메이크업'·'스타일링 미팅'인 일정의 메인 단계가 매니저 동선에서 통째로 사라졌음) */
+function isShopStepLabel(label) {
+  const l = String(label || '');
+  if (!l || /^\[(메인 일정|현장)/.test(l)) return false;
+  return l.includes('헤어') || l.includes('메이크업') || l.includes('스타일링') || (l.includes('샵') && !l.includes('현장'));
+}
+
 const State = {
   screen: 'home',
   schedules: [],
@@ -280,7 +288,7 @@ const State = {
       } else {
         // 1. 샵 미경유 일정인데 과거에 생성된 샵 단계가 남아있는 경우 즉시 재동기화
         if (!isShopNeeded) {
-          const hasShopStep = s.timeline.some(st => st.label && (st.label.includes('헤어') || st.label.includes('메이크업') || st.label.includes('스타일링') || (st.label.includes('샵') && !st.label.includes('현장'))));
+          const hasShopStep = s.timeline.some(st => isShopStepLabel(st.label));
           if (hasShopStep) {
             isMismatch = true;
           }
@@ -597,7 +605,7 @@ const State = {
 
         // 일정 타임라인 유효성 검사 및 정제
         let activeTimeline = hs.timeline;
-        const hasShopInTimeline = (activeTimeline || []).some(st => st.label && (st.label.includes('헤어') || st.label.includes('메이크업') || st.label.includes('스타일링') || (st.label.includes('샵') && !st.label.includes('현장'))));
+        const hasShopInTimeline = (activeTimeline || []).some(st => isShopStepLabel(st.label));
         const hasDuplicates = (activeTimeline || []).length > 7 || (new Set((activeTimeline || []).map(st => `${st.time}_${st.label}`)).size !== (activeTimeline || []).length);
 
         if (!activeTimeline || activeTimeline.length === 0 || (!isShopNeeded && hasShopInTimeline) || hasDuplicates) {
@@ -618,7 +626,7 @@ const State = {
           activeTimeline.forEach((step, stepIdx) => {
             if (chainNext && /^\[현장 철수\]/.test(String(step.label || ''))) return;
             // 샵 미경유 일정인 경우 샵/헤어/스타일링 관련 잘못 누적된 단계 최종 스킵
-            if (!isShopNeeded && (step.label.includes('헤어') || step.label.includes('메이크업') || step.label.includes('스타일링') || (step.label.includes('샵') && !step.label.includes('현장')))) {
+            if (!isShopNeeded && isShopStepLabel(step.label)) {
               return;
             }
             let icon = '⏱️';
