@@ -387,6 +387,9 @@ const Profile = {
       localStorage.removeItem('bp_manager_filter');
       localStorage.removeItem('bp_onboarded');
       ['rp_default_departure', 'bp_user_phone', 'bp_user_vehicle', 'rp_vehicle', 'bp_account', 'rp_pro_until', 'rp_recent_places'].forEach(k => localStorage.removeItem(k));
+      // 이 폰에 저장된 일정(본사 일정 사본 · 내가 넣은 일정 · 일정 숨김/수정 기록)도 지워서 다음에 로그인하는 다른 계정에 보이지 않게 (12/04)
+      ['bp_schedules_v2', 'bp_custom_schedules_v2', 'bp_event_overrides', 'bp_hidden_events'].forEach(k => localStorage.removeItem(k));
+      try { if (typeof State !== 'undefined') { State.schedules = []; State.customSchedules = []; State.eventOverrides = {}; State.hiddenAutoEvents = []; } } catch (e) { }
       try { Profile._planChecked = false; } catch (e) { }
       U.toast('로그아웃 됐어요.');
       App.navigate('login');
