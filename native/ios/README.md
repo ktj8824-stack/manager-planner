@@ -28,3 +28,8 @@
 5. **App Store Connect**: 앱 만들기, 개인정보 라벨을 `PrivacyInfo.xcprivacy` 와 같게 입력 (위치·이름·이메일·전화·사용자 ID·일정/메시지·사진·음성, 추적 없음), 개인정보처리방침 주소 `https://app.roadplanner.kr/privacy.html`, 계정 삭제 주소 `delete-account.html`
 6. **Archive → TestFlight**: Product → Archive → Distribute App → App Store Connect 업로드 → TestFlight 에서 실제 아이폰으로 확인 (결제·Google 버튼이 안 보이는지, Apple 로그인·출발 알림)
 7. **심사 메모(Review Notes)**: 심사용 데모 계정(이메일·비밀번호), "연예 매니저용 업무(일정·동선) 앱이며 앱 안에는 결제·구매 기능이 없음", 위치·마이크·카메라를 어디에 쓰는지 한 줄씩
+
+## 2026-12-04 맥 없이 올리기
+- 맥을 정리해서 이제 GitHub 맥에서 빌드해요: Actions → **iOS 앱스토어 올리기** → Run workflow (버전 입력)
+- 이 폴더(native/ios)를 맥에서 쓰던 모양(RoadPlanner/RoadPlanner.xcodeproj + RoadPlanner/RoadPlanner/파일들)으로 모아서 빌드 → App Store Connect 업로드
+- Secrets: ASC_KEY_ID · ASC_ISSUER_ID · ASC_KEY_P8 (App Store Connect API 팀 키, 관리자)
