@@ -390,6 +390,9 @@ const Profile = {
       // 이 폰에 저장된 일정(본사 일정 사본 · 내가 넣은 일정 · 일정 숨김/수정 기록)도 지워서 다음에 로그인하는 다른 계정에 보이지 않게 (12/04)
       ['bp_schedules_v2', 'bp_custom_schedules_v2', 'bp_event_overrides', 'bp_hidden_events'].forEach(k => localStorage.removeItem(k));
       try { if (typeof State !== 'undefined') { State.schedules = []; State.customSchedules = []; State.eventOverrides = {}; State.hiddenAutoEvents = []; } } catch (e) { }
+      // 내 집·회사·숙소·샵 주소와 오늘 퇴근 기록도 지움 — 같은 폰으로 다른 매니저가 로그인하면 '퇴근 · 집으로'가 앞사람 집으로 길안내하던 문제 (12/04 점검)
+      ['bp_home', 'bp_office', 'bp_artist', 'bp_shop', 'rp_workend'].forEach(k => localStorage.removeItem(k));
+      try { if (typeof State !== 'undefined') State.userAddresses = { home: '', office: '' }; } catch (e) { }
       try { Profile._planChecked = false; } catch (e) { }
       U.toast('로그아웃 됐어요.');
       App.navigate('login');
