@@ -1,0 +1,56 @@
+# 로드플래너 웹 자동 갱신 — main 에 합치면 화면 파일을 만들어 manager-planner-app · manager-planner-web 저장소(GitHub Pages)에 올려요
+# 필요한 Secret: DEPLOY_TOKEN — 두 저장소에 쓰기(Contents: Read and write)가 되는 GitHub 토큰
+name: 웹 자동 갱신
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['android/**', 'ios/**', 'native/**', '**.md', '.github/workflows/android-*.yml', '.github/workflows/ios-*.yml']
+  workflow_dispatch:
+concurrency:
+  group: web-deploy
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 토큰 확인
+        id: tok
+        env:
+          T: ${{ secrets.DEPLOY_TOKEN }}
+        run: |
+          if [ -z "$T" ]; then echo "::warning::DEPLOY_TOKEN Secret 이 없어 웹 갱신을 건너뛰어요"; echo "ok=false" >> "$GITHUB_OUTPUT"; else echo "ok=true" >> "$GITHUB_OUTPUT"; fi
+      - uses: actions/checkout@v4
+        if: steps.tok.outputs.ok == 'true'
+        with:
+          persist-credentials: false
+          path: src
+      - uses: actions/checkout@v4
+        if: steps.tok.outputs.ok == 'true'
+        with:
+          repository: ktj8824-stack/manager-planner-app
+          token: ${{ secrets.DEPLOY_TOKEN }}
+          path: out_app
+      - uses: actions/checkout@v4
+        if: steps.tok.outputs.ok == 'true'
+        with:
+          repository: ktj8824-stack/manager-planner-web
+          token: ${{ secrets.DEPLOY_TOKEN }}
+          path: out_web
+      - uses: actions/setup-node@v4
+        if: steps.tok.outputs.ok == 'true'
+        with:
+          node-version: '22'
+      - name: 화면 파일 만들기
+        if: steps.tok.outputs.ok == 'true'
+        run: DIST_APP="$GITHUB_WORKSPACE/out_app" DIST_WEB="$GITHUB_WORKSPACE/out_web" node src/tools/package_split.cjs
+      - name: 두 저장소에 올리기
+        if: steps.tok.outputs.ok == 'true'
+        run: |
+          MSG="웹 자동 갱신: ${{ github.repository }}@${GITHUB_SHA::7} — $(git -C src log -1 --format=%s | head -c 120)"
+          for d in out_app out_web; do
+            cd "$GITHUB_WORKSPACE/$d"
+            git add -A
+            if git diff --cached --quiet; then echo "$d: 바뀐 것 없음"; continue; fi
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -q -m "$MSG"
+            git push -q && echo "$d: 올림"
+          done
