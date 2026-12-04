@@ -8,10 +8,12 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.View
 import android.widget.LinearLayout
 import android.webkit.GeolocationPermissions
 import android.webkit.JavascriptInterface
+import android.widget.Toast
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -34,6 +36,20 @@ import androidx.core.view.WindowInsetsCompat
  *  - roadplanner://next 로 열면 다음 일정 길안내
  */
 class MainActivity : AppCompatActivity() {
+
+    // 도착하면 알림 끄기: 위치 권한 → 안드로이드 10+는 설정에서 '항상 허용'을 골라야 앱이 꺼져 있어도 동작
+    private val askArriveLoc = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { r ->
+        if (r.values.any { it }) arriveBackground()
+    }
+    private fun askArrive() {
+        if (!Arrive.foreground(this)) askArriveLoc.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        else arriveBackground()
+    }
+    private fun arriveBackground() {
+        if (Arrive.canLocate(this) || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return
+        Toast.makeText(this, "권한 > 위치에서 '항상 허용'을 골라 주세요", Toast.LENGTH_LONG).show()
+        try { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) } catch (e: Exception) {}
+    }
 
     private lateinit var web: WebView
     private var fileCallback: ValueCallback<Array<Uri>>? = null
@@ -210,6 +226,13 @@ class MainActivity : AppCompatActivity() {
 
     /** 웹(autonav.js)에서 부르는 함수들 */
     inner class Bridge {
+        // 도착하면 알림 끄기: 상태 { on, location, bgLocation } · 켜기/끄기 (켜면 위치 권한부터)
+        @JavascriptInterface fun arriveStatus(): String = Arrive.status(this@MainActivity)
+        @JavascriptInterface fun arriveSet(on: Boolean) {
+            Arrive.setEnabled(this@MainActivity, on)
+            if (on) runOnUiThread { askArrive() }
+        }
+        @JavascriptInterface fun arriveUsed(): String = Arrive.takeUsed(this@MainActivity)
         @JavascriptInterface
         fun setReminders(json: String) {
             Reminders.replaceAll(this@MainActivity, json)

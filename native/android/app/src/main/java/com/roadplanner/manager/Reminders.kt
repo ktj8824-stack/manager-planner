@@ -39,6 +39,7 @@ object Reminders {
             am.cancel(pending(ctx, code.toInt(), Intent(ctx, ReminderReceiver::class.java)))
         }
         val codes = mutableSetOf<String>()
+        val places = mutableSetOf<String>()
         try {
             val arr = JSONArray(json)
             val now = System.currentTimeMillis()
@@ -53,6 +54,8 @@ object Reminders {
                     putExtra("body", o.optString("body"))
                     putExtra("url", o.optString("url"))
                 }
+                // 도착하면 알림 끄기: 목적지 구역 (Arrive.kt)
+                o.optJSONObject("arrive")?.let { z -> intent.putExtra("arrive", z.toString()); z.optString("place").takeIf { it.isNotBlank() && !z.has("lat") }?.let { places.add(it) } }
                 val pi = pending(ctx, code, intent)
                 // 정확한 시각 권한이 없어도 동작하도록 '대기 모드 허용' 방식 사용 (몇 분 이내 오차)
                 am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pi)
@@ -60,6 +63,7 @@ object Reminders {
             }
         } catch (e: Exception) { /* 잘못된 목록은 무시 */ }
         prefs.edit().putStringSet("codes", codes).putString("last", json).apply()
+        Arrive.prefetch(ctx, places)   // 목적지 좌표를 미리 찾아 둠
     }
 
     fun restore(ctx: Context) {
@@ -93,13 +97,17 @@ object Reminders {
 
 class ReminderReceiver : BroadcastReceiver() {
     override fun onReceive(ctx: Context, intent: Intent) {
-        Reminders.show(
-            ctx,
-            intent.getIntExtra("id", 1),
-            intent.getStringExtra("title") ?: "출발 알림",
-            intent.getStringExtra("body") ?: "",
-            intent.getStringExtra("url") ?: BuildConfig.APP_URL
-        )
+        val ring = {
+            Reminders.show(
+                ctx,
+                intent.getIntExtra("id", 1),
+                intent.getStringExtra("title") ?: "출발 알림",
+                intent.getStringExtra("body") ?: "",
+                intent.getStringExtra("url") ?: BuildConfig.APP_URL
+            )
+        }
+        // 목적지에 이미 와 있으면 울리지 않음 (권한·위치가 없으면 평소대로)
+        Arrive.check(this, ctx, intent.getIntExtra("id", 1), intent.getStringExtra("title") ?: "출발 알림", intent.getStringExtra("arrive"), ring)
     }
 }
 
