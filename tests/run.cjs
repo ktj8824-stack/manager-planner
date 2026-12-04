@@ -43,6 +43,7 @@ const TESTS = [
   ['자정 넘는 일정 (서버 알림 날짜)', 'server/midnight-rem-test.mts', [], [/"offs":\[-1,-1,0,0,0\]/, /"late":\[0,1\]/]],
   ['앱 스케줄 등록 (출발지·매니저·연타·겹침·결제 주소)', 'web/register-test.cjs', [], [/"mgrDefault":"me-uuid"/, /"shopDefault":""/, /"autoEnd":"12:30"/, /"savedCount":1/, /"departure":"출발지 미정"/, /"shop":false/, /겹치는 일정/, /"company":"100%엔터","qmarks":1,"phone":""/]],
   ['기상·준비는 하루 한 번', 'web/wake-multi-test.cjs', [], [/"wakeCount":1/, /"firstTitle":"\[기상/]],
+  ['제목에 헤어·메이크업·스타일링이 있어도 메인 일정 단계가 보임 (12-02 R22)', 'web/shop-title-test.cjs', [], [/"mains":"루나스 헤어·메이크업,화보 스타일링 미팅,드라마 촬영"/]],
   ['날짜별 버튼·지난 일정 회색 (미래 잠금·지난 날 완료만)', 'web/dayguard-test.cjs', [], [/"F":\{"move":0,"wait":true,"now":true,"pastBanner":false,"gray":0,"staleDone":false\}/, /"P":\{"move":0,"wait":false,"now":false,"pastBanner":true,"gray":2/, /"T":\{"move":0,"wait":false,"now":true,"pastBanner":false,"gray":0/, /그날이 아니에요/, /완료\]만/]],
   ['로드톡: 종 → 공지(본사 긴급 공지 포함), 아래 로드톡 → 대화', 'web/talk-tab-test.cjs', ['$DEMO'], [/bottom: 대화/, /bell: 공지 \| .*테스트 긴급/, /errors: 0/]],
   ['로드톡 공지|대화 화면 → 대화방 열기·나가기 (아래 메뉴·닫기)', 'web/chat-exit-test.cjs', ['$DEMO'], [/"talkScreen":"공지대화","rooms":2/, /"backClose":true\} errs \[\]/, /"open":true,"navVisible":true,"chatAboveNav":true,"noSideScroll":true,"closeBtn":"[^"]*","closedByHome":true,"toggleClose":true,"direct":".*?all.*?","backToTalk":true/]],
