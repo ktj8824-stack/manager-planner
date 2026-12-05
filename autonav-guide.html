@@ -374,7 +374,7 @@ b.addEventListener('click',function(e){if(same&&history.length>1){e.preventDefau
 </script>
 <script>
 // 아이폰 앱 안에서는 요금 질문을 통째로 숨김 (Apple 심사 3.1.1). 안드로이드 앱·웹은 그대로
-(function(){try{if(!(window.__rpNative&&window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.roadplanner))return;var d=document.getElementById('faq-price');if(d)d.remove()}catch(e){}})();
+(function(){try{if(!((window.__rpNative&&window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.roadplanner)||window.RoadPlannerAndroid))return;var d=document.getElementById('faq-price');if(d)d.remove()}catch(e){}})();
 </script>
 </body>
 </html>

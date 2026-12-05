@@ -88,7 +88,7 @@ const Ads = {
 
   _showFull(reason) {
     if (document.getElementById('ad-full')) return;
-    if (!this.UNIT_BOX && U.iosApp()) return;   // 아이폰 앱: 자체 결제 안내 광고는 띄우지 않음
+    if (!this.UNIT_BOX && U.storeApp()) return;   // 아이폰 앱: 자체 결제 안내 광고는 띄우지 않음
     const box = document.createElement('div');
     box.id = 'ad-full';
     box.className = 'ad-full';
@@ -108,7 +108,7 @@ const Ads = {
             <span class="ad-house-price">월 20,000원</span>
           </div>`}
         </div>
-        ${U.iosApp() ? '' : `<button type="button" class="ad-full-up" onclick="Ads.toUpgrade('full')">광고 없이 쓰기</button>`}
+        ${U.storeApp() ? '' : `<button type="button" class="ad-full-up" onclick="Ads.toUpgrade('full')">광고 없이 쓰기</button>`}
       </div>`;
     document.body.appendChild(box);
     if (this.UNIT_BOX) this._loadAdfit();
@@ -126,6 +126,6 @@ const Ads = {
 
   closeFull() { document.getElementById('ad-full')?.remove(); },
 
-  toUpgrade() { this.closeFull(); if (U.iosApp()) return; try { App.navigate('upgrade'); } catch (e) { } },
+  toUpgrade() { this.closeFull(); if (U.storeApp()) return; try { App.navigate('upgrade'); } catch (e) { } },
 };
 window.Ads = Ads;

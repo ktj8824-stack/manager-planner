@@ -56,7 +56,7 @@ const Profile = {
     const userDept       = localStorage.getItem('bp_dept_name')    || '';
     const indie = typeof Plan !== 'undefined' && Plan.isIndie();   // 개인 매니저 (본사 없음)
     const paid = !indie || Plan.isPaid();
-    const ios = U.iosApp();   // 아이폰 앱: 무료·체험·유료 글자 대신 중립 문구 (Apple 심사 3.1.1)
+    const ios = U.storeApp();   // 아이폰 앱: 무료·체험·유료 글자 대신 중립 문구 (Apple 심사 3.1.1)
     const lock = (f) => (indie && f === 'autonav' && !Plan.can(f) && !Plan.trialUsed()) ? `<span style="font-size:12px;font-weight:800;color:#1F7A4C;background:#E7F5EE;border:1px solid #BFE3CF;padding:3px 9px;border-radius:999px;white-space:nowrap;">${ios ? '7일 사용하기' : '7일 무료 체험'}</span>`
       : (indie && f === 'autonav' && !Plan.isPaid() && Plan.trialActive()) ? `<span style="font-size:12px;font-weight:800;color:#1F7A4C;background:#E7F5EE;border:1px solid #BFE3CF;padding:3px 9px;border-radius:999px;white-space:nowrap;">${ios ? '사용 중' : '체험'} ${Plan.trialLeftText()}</span>`
       : (indie && !Plan.can(f)) ? `<span style="font-size:12px;font-weight:800;color:#4C57D6;background:#EEF0FD;border:1px solid #D5D9F7;padding:3px 9px;border-radius:999px;white-space:nowrap;">${ios ? U.IOS_LOCK : '🔒 유료'}</span>` : ProfileIcons.chevron;
@@ -118,14 +118,14 @@ const Profile = {
             <span class="me-row-label" style="font-weight:800;">🎁 ${esc(window.PROMO.text())}</span>
             <span class="me-row-sub">출시 기념으로 로드비서·자동 길안내·교통 예측·아티스트 여러 명·경비 기록을 모두 쓸 수 있어요.</span>
           </span>
-          ${U.iosApp() ? '' : `<button type="button" onclick="App.navigate('upgrade')">자세히</button>`}
+          ${U.storeApp() ? '' : `<button type="button" onclick="App.navigate('upgrade')">자세히</button>`}
         </section>` : `
         <section class="me-plan ${paid ? 'paid' : ''}">
           <span class="me-row-txt">
             <span class="me-row-label" style="font-weight:800;">${paid ? `유료 사용 중 ${esc(Plan.untilText())}` : '무료로 쓰는 중'}</span>
-            <span class="me-row-sub">${paid ? '로드비서·자동 길안내·교통 예측·아티스트 여러 명·경비 기록' : U.iosApp() ? esc(U.IOS_PLAN_NOTE) : `월 ${Plan.FEE.toLocaleString()}원이면 로드비서·자동 길안내·교통 예측·경비 기록을 모두 쓸 수 있어요.`}</span>
+            <span class="me-row-sub">${paid ? '로드비서·자동 길안내·교통 예측·아티스트 여러 명·경비 기록' : U.storeApp() ? esc(U.IOS_PLAN_NOTE) : `월 ${Plan.FEE.toLocaleString()}원이면 로드비서·자동 길안내·교통 예측·경비 기록을 모두 쓸 수 있어요.`}</span>
           </span>
-          ${U.iosApp() ? '' : `<button type="button" onclick="App.navigate('upgrade')">${paid ? '연장하기' : '유료 알아보기'}</button>`}
+          ${U.storeApp() ? '' : `<button type="button" onclick="App.navigate('upgrade')">${paid ? '연장하기' : '유료 알아보기'}</button>`}
         </section>`}` : ''}
 
         <!-- 업무 -->
