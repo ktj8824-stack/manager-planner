@@ -1464,3 +1464,7 @@ body.guide-open .ad-banner,body.guide-open .home-fab{display:none!important}
 
 /* 12/05: 이동 카드의 차량·번호판 한 줄 */
 .nc-veh { display:block; margin-top:3px; font-size:13px; font-weight:700; color:var(--accent-ink); }
+
+/* 알림 켜기 + 차 길안내 안내를 한 줄로 (실사용 점검 E) */
+.setup-row { display:flex; width:100%; align-items:center; justify-content:space-between; gap:8px; min-height:44px; margin:0 0 10px; padding:10px 14px; border:1px solid #D5D9F7; border-radius:12px; background:#F5F6FE; color:#2B338F; font-size:15px; font-weight:800; text-align:left; }
+.setup-row small { font-size:13px; font-weight:600; color:#4A52B8; margin-left:4px; }

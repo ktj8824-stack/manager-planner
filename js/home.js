@@ -1048,6 +1048,14 @@ const Home = {
       } else if (st === 'denied') {
         body = '알림이 막혀 있어요. 휴대폰 <b>설정 → 알림</b>에서 이 앱(또는 브라우저)의 알림을 허용해 주세요.';
       } else return;
+      // 차 길안내 홍보 줄이 같이 있으면 한 줄로 접어 '지금 할 일'이 첫 화면에 보이게 (실사용 점검 E)
+      const promo = document.querySelector('.an-promo');
+      if (promo && !this._setupOpen) {
+        promo.style.display = 'none';
+        box.innerHTML = `<button type="button" class="setup-row" onclick="Home.openSetupRow()"><span>🔔 설정할 것 2개 <small>알림 · 차 길안내</small></span><span aria-hidden="true">›</span></button>`;
+        return;
+      }
+      if (promo) promo.style.display = '';
       box.innerHTML = `
         <div style="background:#EEF0FD; border:1.5px solid #D5D9F7; border-radius:14px; padding:12px 14px; margin:0 0 12px;">
           <div style="font-size:15px; font-weight:800; color:#312e81;">🔔 알림을 켜 주세요</div>
@@ -1059,6 +1067,7 @@ const Home = {
         </div>`;
     } catch (e) { box.innerHTML = ''; }
   },
+  openSetupRow() { this._setupOpen = true; this.fillPushCard(); },
   async enablePushFromCard(btn) {
     if (btn) { btn.disabled = true; btn.textContent = '켜는 중…'; }
     await window.Chat?.enablePush?.();
@@ -1067,6 +1076,7 @@ const Home = {
   laterPushCard() {
     try { localStorage.setItem('rp_push_card_later', String(Date.now())); } catch (e) { }
     const box = document.getElementById('home-push-card'); if (box) box.innerHTML = '';
+    document.querySelectorAll('.an-promo').forEach(el => { el.style.display = ''; });
   },
 
   // ── 오늘 일정을 본사가 고쳤으면 한 줄 띠 (서버 로그인 없이도): '본사 변경 08:42 · 시작 11:00→10:30 · 출발 09:32→09:02'
