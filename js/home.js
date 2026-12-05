@@ -781,8 +781,8 @@ const Home = {
             }
           }
         } catch (e) { inProg = null; }
-        // 제목은 장소 이름만, 주소는 아래 줄로
-        const shortName = String(name).replace(/\s*\((?=[^)]*\d)[^)]*\)\s*/g, ' ').replace(/픽업(\s*\([^()]*\))?\s+픽업 및 출발/, '픽업$1 출발').replace(/\s{2,}/g, ' ').trim() || name;
+        // 제목은 장소 이름만, 주소는 아래 줄로 — 안쪽 괄호(주소)만 빼요. '현장(MBC 상암 (서울 … 267))으로 출발'이 '현장 )으로 출발'로 깨지던 것 (12/05 실사용 점검)
+        const shortName = String(name).replace(/\s*\((?=[^()]*\d)[^()]*\)/g, '').replace(/픽업(\s*\([^()]*\))?\s+픽업 및 출발/, '픽업$1 출발').replace(/\s{2,}/g, ' ').trim() || name;
         const SB = 'min-height:46px; border-radius:12px; font-size:14.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; font-family:inherit;';
         // 11/25: 내일 새벽 일정의 오늘 밤 단계는 '오늘 밤'으로 (예전 '내일 일정 · 23:35'는 내일 밤으로 읽혔음)
         //        제목 아래에 '내일 00:30 <일정> · 출발까지 N분' 한 줄
