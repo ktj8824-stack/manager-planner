@@ -362,8 +362,32 @@ const Profile = {
     App.navigate('login');
   },
 
+  // 이 폰에 받아 둔 회사 자료 사본(HQ_로 시작) 지우기. 서버 자료는 그대로
+  _clearCompanyCopy() {
+    try {
+      Object.keys(localStorage).filter(k => k.startsWith('HQ_')).forEach(k => localStorage.removeItem(k));
+    } catch (e) { }
+  },
+
+  // 로그아웃 전에 보내지 못한 일정 변경을 보내 봄. true = 로그아웃해도 됨
+  async _flushBeforeLogout() {
+    const st = window.hqStore;
+    if (!st || typeof st.getScheduleSyncState !== 'function') return true;
+    let pending = 0;
+    try { pending = st.getScheduleSyncState().pending; } catch (e) { return true; }
+    if (!pending) return true;
+    try {
+      const r = await Promise.race([st.flushPendingSchedules(), new Promise(res => setTimeout(() => res(null), 8000))]);
+      pending = r && typeof r.pending === 'number' ? r.pending : st.getScheduleSyncState().pending;
+    } catch (e) { try { pending = st.getScheduleSyncState().pending; } catch (_) { } }
+    if (!pending) return true;
+    return await Ask.confirm('아직 서버로 못 보낸 일정 변경이 ' + pending + '건 있어요\n지금 로그아웃하면 이 변경은 사라져요.\n인터넷이 되는 곳에서 다시 해 보시는 걸 추천해요.', { okLabel: '그래도 로그아웃', cancelLabel: '취소' });
+  },
+
   async logout(skipConfirm = false) {
     if (skipConfirm === true || (await Ask.confirm('정말 로그아웃 할까요?', { okLabel: '로그아웃' }))) {
+      // 아직 서버로 못 보낸 일정 변경이 있으면 먼저 보내 보고, 그래도 남으면 물어봄 (로그아웃하면 이 폰의 회사 일정 사본을 지우므로)
+      if (!(await this._flushBeforeLogout())) return;
       const provider = localStorage.getItem('bp_provider');
       if (window.SupabaseClient) {
         try { await window.SupabaseClient.signOut(); } catch (e) {}
@@ -386,6 +410,8 @@ const Profile = {
       if (window.Loc) Loc._asked = false;
       localStorage.removeItem('bp_manager_filter');
       localStorage.removeItem('bp_onboarded');
+      // 회사 일정 사본(본사 일정·아티스트·매니저·차량·거점·공지 사본, 보내기 대기열)도 지움 — 같은 폰으로 다른 계정이 로그인해도 앞 회사 일정이 남지 않게 (12/04 점검 3번)
+      this._clearCompanyCopy();
       ['rp_default_departure', 'bp_user_phone', 'bp_user_vehicle', 'rp_vehicle', 'bp_account', 'rp_pro_until', 'rp_recent_places'].forEach(k => localStorage.removeItem(k));
       // 이 폰에 저장된 일정(본사 일정 사본 · 내가 넣은 일정 · 일정 숨김/수정 기록)도 지워서 다음에 로그인하는 다른 계정에 보이지 않게 (12/04)
       ['bp_schedules_v2', 'bp_custom_schedules_v2', 'bp_event_overrides', 'bp_hidden_events'].forEach(k => localStorage.removeItem(k));
