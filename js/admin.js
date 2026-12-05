@@ -4188,13 +4188,22 @@ document.addEventListener('DOMContentLoaded', () => {
 
       // 🚨 배차/매니저 중복 충돌 검사
       if (window.hqStore && window.hqStore.checkConflict) {
-        const conflictResult = window.hqStore.checkConflict(schData);
+        // 12/05 (12/04 점검): 반복 일정이면 첫 날짜만이 아니라 반복으로 만들 날짜마다 겹침 검사
+        let checkDates = null;
+        try { checkDates = window.AdminRepeat && window.AdminRepeat.previewDates ? window.AdminRepeat.previewDates(schData) : null; } catch (e) { checkDates = null; }
+        const conflictResult = { hasConflict: false, conflicts: [] };
+        (checkDates || [schData.date]).forEach(d => {
+          const r = window.hqStore.checkConflict(d === schData.date ? schData : { ...schData, date: d, id: schData.id + '_rep_' + d });
+          if (r && r.hasConflict) { conflictResult.hasConflict = true; r.conflicts.forEach(c => conflictResult.conflicts.push({ ...c, date: d })); }
+        });
         if (conflictResult.hasConflict) {
+          const md = d => { const p = String(d || '').split('-'); return p.length === 3 ? `${+p[1]}/${+p[2]} ` : ''; };
+          const dayTag = c => (checkDates ? md(c.date) : '');
           const warnMsgs = conflictResult.conflicts.map(c => {
             if (c.type === 'vehicle') {
-              return `• 🚗 [${c.vehicleName}] 차량이 동일 시간대(${c.conflictTime}) [${c.conflictArtist}] '${c.conflictScheduleTitle}'에 이미 배정되어 있어요.`;
+              return `• ${dayTag(c)}🚗 [${c.vehicleName}] 차량이 동일 시간대(${c.conflictTime}) [${c.conflictArtist}] '${c.conflictScheduleTitle}'에 이미 배정되어 있어요.`;
             } else {
-              return `• 👤 [${c.managerName}] 매니저가 동일 시간대(${c.conflictTime}) [${c.conflictArtist}] '${c.conflictScheduleTitle}'에 이미 배정되어 있어요.`;
+              return `• ${dayTag(c)}👤 [${c.managerName}] 매니저가 동일 시간대(${c.conflictTime}) [${c.conflictArtist}] '${c.conflictScheduleTitle}'에 이미 배정되어 있어요.`;
             }
           }).join('\n');
 
