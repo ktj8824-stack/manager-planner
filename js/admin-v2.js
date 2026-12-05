@@ -462,6 +462,14 @@
 
   const AdminRepeat = {
     /** 저장 직전: 새 일정에 반복을 골랐으면 묶음 표시를 붙이고 날짜 목록을 돌려줌 */
+    /** 저장 전 겹침 검사용: 반복으로 만들 날짜들 (schData 는 바꾸지 않음, 반복 아니면 null) (12/05) */
+    previewDates(schData) {
+      if (!window.Repeat || $('form-sch-id')?.value) return null;
+      const kind = $('form-repeat')?.value;
+      if (!kind) return null;
+      const dates = Repeat.dates(schData.date, kind, $('form-repeat-count')?.value);
+      return dates.length >= 2 ? dates : null;
+    },
     decorate(schData) {
       if (!window.Repeat || $('form-sch-id')?.value) return null;
       const kind = $('form-repeat')?.value;

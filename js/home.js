@@ -726,6 +726,15 @@ const Home = {
         if (/^\[(대기|식사|기상)/.test(tt) || nowEv.stepCategory === 'rest') dest = '';   // 기상·대기 단계는 길안내 없음
         const isDrive = nowEv.stepCategory !== 'rest' && !/^\[(대기|식사|기상)/.test(tt) && (tt.includes('출발') || tt.includes('이동') || tt.includes('픽업') || tt.includes('철수') || nowEv.moving === true);
         const canAct = nowEv.isHQ && nowEv.hqScheduleId;
+        // 12/05 (12/04 점검 R25): 이동 카드에 탈 차와 번호판 — 본사가 차를 바꿔도 주차장에서 바로 찾게
+        let vehLine = '';
+        if (isDrive && nowEv.vehicleName) {
+          try {
+            const vs = (window.hqStore && window.hqStore.getVehicles ? window.hqStore.getVehicles() : []) || [];
+            const v = Array.isArray(vs) ? vs.find(x => x && ((nowEv.vehicleId && x.id === nowEv.vehicleId) || x.name === nowEv.vehicleName)) : null;
+            vehLine = nowEv.vehicleName + (v && v.number ? ` · ${v.number}` : '');
+          } catch (e) { vehLine = nowEv.vehicleName; }
+        }
         const nowDay = canAct ? Home._stepDay(nowEv.hqScheduleId, nowEv.timelineIdx) : 'today';
         let contact = null;
         try {
@@ -817,7 +826,7 @@ const Home = {
             </div>
             <div class="nc-main">
               <span class="nc-time">${dayTag ? `<small>${esc(dayTag)}</small>` : ''}${esc(nowEv.time || '')}</span>
-              <span class="nc-info"><b class="nc-name">${esc(shortName)}</b>${nextDayLine ? `<span class="nc-nextday">${esc(nextDayLine)}</span>` : ''}${dest ? `<span class="nc-dest">${esc(dest)}</span>` : ''}</span>
+              <span class="nc-info"><b class="nc-name">${esc(shortName)}</b>${nextDayLine ? `<span class="nc-nextday">${esc(nextDayLine)}</span>` : ''}${dest ? `<span class="nc-dest">${esc(dest)}</span>` : ''}${vehLine ? `<span class="nc-veh">🚗 ${esc(vehLine)}</span>` : ''}</span>
             </div>
             ${dest ? `<div data-venue="${esc(dest)}" data-venue-compact style="margin:-4px 0 0;"></div>` : ''}
             ${inProg ? `<div class="nc-endline">${esc(inProg.endHm)} 끝${inProg.next ? ` · 다음 출발 ${esc(inProg.next)}` : ''}</div>
