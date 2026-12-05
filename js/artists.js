@@ -32,12 +32,12 @@ const Artists = {
       </div>
       <div class="screen-scroll" style="padding:12px 16px 24px;">
         <div class="art-plan ${paid ? 'paid' : ''}">
-          ${U.iosApp() ? (Plan.isFree() || paid ? '아티스트 여러 명 등록 가능' : `지금 계정은 아티스트 ${Plan.FREE_ARTISTS}명까지 등록할 수 있어요.`)
+          ${U.storeApp() ? (Plan.isFree() || paid ? '아티스트 여러 명 등록 가능' : `지금 계정은 아티스트 ${Plan.FREE_ARTISTS}명까지 등록할 수 있어요.`)
             : Plan.isFree() && !Plan.hasPaid() ? `🎁 ${esc(window.PROMO.text())} · 아티스트 여러 명 등록 가능`
             : paid ? `유료 사용 중 · 아티스트 여러 명 등록 가능 ${Plan.untilText() ? `(${Plan.untilText()})` : ''}`
                  : `무료는 아티스트 ${Plan.FREE_ARTISTS}명까지예요. <button type="button" onclick="App.navigate('upgrade')">유료 알아보기</button>`}
         </div>
-        <div class="art-count">등록 <b>${items.length}${paid ? '' : ` / ${Plan.FREE_ARTISTS}`}명</b>${U.iosApp() ? '' : ` · ${Plan.isFree() && !Plan.hasPaid() ? '무료 기간' : paid ? '유료' : '무료'}`}</div>
+        <div class="art-count">등록 <b>${items.length}${paid ? '' : ` / ${Plan.FREE_ARTISTS}`}명</b>${U.storeApp() ? '' : ` · ${Plan.isFree() && !Plan.hasPaid() ? '무료 기간' : paid ? '유료' : '무료'}`}</div>
         ${items.length ? items.map(a => {
           const nx = this.nextOf(a.id);
           return `
@@ -57,7 +57,7 @@ const Artists = {
         ${full ? `
           <div class="art-add locked">
             <span class="art-lock-t">🔒 아티스트 더 추가하기</span>
-            ${U.iosApp() ? `<span class="art-lock-s">${esc(U.IOS_PLAN_NOTE)}</span>` : `<span class="art-lock-s">유료로 바꾸면 여러 명을 함께 관리할 수 있어요</span>
+            ${U.storeApp() ? `<span class="art-lock-s">${esc(U.IOS_PLAN_NOTE)}</span>` : `<span class="art-lock-s">유료로 바꾸면 여러 명을 함께 관리할 수 있어요</span>
             <button type="button" onclick="App.navigate('upgrade')">유료 혜택 보기</button>`}
           </div>` : `<button type="button" class="art-add" onclick="Artists.openForm()">+ 아티스트 추가</button>`}
       </div>`;

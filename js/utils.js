@@ -18,6 +18,13 @@ const U = {
     try { return !!(window.__rpNative && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.roadplanner); }
     catch (e) { return false; }
   },
+  /* ── 스토어 앱(아이폰·안드로이드) 안인지 ──
+     스토어 앱 안에서는 결제·요금·업그레이드 안내를 보이지 않음 (Apple 3.1.1 · Google Play 결제 정책).
+     결제는 웹(app.roadplanner.kr)에서만. 안드로이드 앱은 window.RoadPlannerAndroid 를 넣어 줌 (MainActivity.kt). */
+  storeApp() {
+    try { return this.iosApp() || !!window.RoadPlannerAndroid; }
+    catch (e) { return false; }
+  },
   IOS_PLAN_NOTE: '사용 범위는 회사 관리자에게 문의해 주세요',
   IOS_LOCK: '🔒 관리자 설정 필요',   // 아이폰 앱: "🔒 유료" 대신
 

@@ -62,7 +62,7 @@
 </main>
 <script>
 // 아이폰 앱 안에서는 무료 기간 안내를 숨김 (Apple 심사 3.1.1). 안드로이드 앱·웹은 그대로
-(function(){try{if(!(window.__rpNative&&window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.roadplanner))return;var n=document.getElementById('promo-note');if(n)n.remove()}catch(e){}})();
+(function(){try{if(!((window.__rpNative&&window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.roadplanner)||window.RoadPlannerAndroid))return;var n=document.getElementById('promo-note');if(n)n.remove()}catch(e){}})();
 </script>
 </body>
 </html>
