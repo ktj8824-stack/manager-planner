@@ -1295,6 +1295,8 @@ div.art-add.locked button { margin-top:6px; border:0; background:#3B45C4; color:
 .rs-fold-dot { width:8px; height:8px; border-radius:50%; background:#1F7A4C; }
 .rs-fold-more { color:#3B45C4; font-size:13px; }
 .home-note { background:#FFFFFF; border:1px solid #E6E7EB; border-radius:14px; padding:12px 14px; margin:0 0 14px; font-size:14px; font-weight:600; color:#5B616E; }
+.home-note.cancel { color:#B42318; background:#FDECEC; border-color:#F5C2C2; text-align:center; font-size:15px; font-weight:800; }
+.home-note.cancel small { display:block; margin-top:4px; font-size:14px; font-weight:600; }
 .home-note.ok { color:#1A6640; background:#E8F4EC; border-color:#CFE6D7; text-align:center; }
 
 /* 일정 없음 · 내일 미리보기 */

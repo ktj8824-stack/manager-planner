@@ -675,6 +675,23 @@ const Home = {
       return true;
     });
 
+    // 실사용 2차 ①: 오늘 내 일정이 본사에서 모두 취소돼 '휴식' 칸만 남으면 → '끝났어요' 대신 '취소됐어요', 휴식 칸은 숨김
+    if (selDay === 'today' && uniqueEvents.length && uniqueEvents.every(e => e.stepCategory === 'rest')) {
+      try {
+        const t = new Date();
+        const ymd = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+        const me = window.SupabaseClient?.currentUser?.id;
+        const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+        const cx = ((window.hqStore && window.hqStore.getSchedules && window.hqStore.getSchedules()) || [])
+          .filter(s => s && s.date === ymd && ['취소', 'cancelled'].includes(s.status) && (!me || !s.managerId || s.managerId === me));
+        if (cx.length) {
+          const names = cx.slice(0, 2).map(s => `${esc(String(s.title || '').replace(/^[🎬🔒📌🏁\s]+/g, ''))} ${esc(s.startTime || '')}`).join(' · ') + (cx.length > 2 ? ` 외 ${cx.length - 2}개` : '');
+          html += `<div class="home-note cancel">오늘 일정이 취소됐어요<small>${names}</small></div>`;
+          uniqueEvents.length = 0;
+        }
+      } catch (e) { }
+    }
+
     // ── 지금 할 일 카드: 이동중인 단계가 있으면 그것, 없으면 아직 안 끝난 첫 단계를 크게 보여 준다 ──
     const allPast = uniqueEvents.length > 0 && uniqueEvents.every(e => e._day === 'past');
     let nowShown = null;   // 지금 할 일 카드에 크게 나온 단계 — 아래 목록에서는 빼서 겹치지 않게
