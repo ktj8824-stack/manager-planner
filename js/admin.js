@@ -2457,7 +2457,9 @@ document.addEventListener('DOMContentLoaded', () => {
     if (startY === endY && startM === endM && el.currentDateText) el.currentDateText.textContent = `${startY}년 ${startM}월 ${startD}일 ~ ${endD}일`;
 
     // 시안: 06~24시 시간 격자, 일정은 시작~끝 길이만큼 블록, 겹치면 옆으로 나눔, 오늘은 지금 시각 빨간 선
-    const H0 = 6, H1 = 24, PX = 28;   // 1시간 = 28px
+    const H0 = 6, H1 = 24;
+    // 1시간 = 28px, 큰 화면에서는 남는 높이만큼 늘려 아래 빈 공간을 채움 (최대 44px, 12-06)
+    const PX = window.innerWidth > 900 ? Math.max(28, Math.min(44, Math.floor((window.innerHeight - 390) / (H1 - H0)))) : 28;
     const toMin = (t) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(t || '')); return m ? (+m[1]) * 60 + (+m[2]) : null; };
     const todayStr = fmtDate(new Date());
     const now = new Date(); const nowMin = now.getHours() * 60 + now.getMinutes();
@@ -2484,7 +2486,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const line = isT && nowMin >= H0 * 60 && nowMin < H1 * 60 ? `<div class="wv2-now" style="top:${(nowMin - H0 * 60) / 60 * PX}px"></div>` : '';
       return `<div class="wv2-col ${isT ? 'today' : ''}" data-date="${esc(fmtDate(d))}">${blocks}${line}</div>`;
     }).join('');
-    el.scheduleViewport.innerHTML = `<div class="wv2"><div class="wv2-in"><div class="wv2-head"><span></span>${head}</div><div class="wv2-body" style="height:${(H1 - H0) * PX}px"><div class="wv2-hours">${hours.join('')}</div>${cols}</div></div></div>`;
+    el.scheduleViewport.innerHTML = `<div class="wv2"><div class="wv2-in"><div class="wv2-head"><span></span>${head}</div><div class="wv2-body" style="height:${(H1 - H0) * PX}px; --wpx:${PX}px"><div class="wv2-hours">${hours.join('')}</div>${cols}</div></div></div>`;
   }
 
   // ── 3. 아티스트별 간트/타임라인 뷰 (Gantt View) ──
@@ -2585,6 +2587,14 @@ document.addEventListener('DOMContentLoaded', () => {
       ${rows || '<div class="gv2-empty">등록된 아티스트가 없어요.</div>'}
       <div class="gv2-legend"><span><i class="plan"></i>예정</span><span><i class="live"></i>진행 · 이동 중</span><span><i class="late"></i>지연 · 미확인</span><span><i class="done"></i>완료</span>${isToday ? `<span><i class="nowk"></i>지금 ${nowTxt}</span>` : ''}</div>
     </div></div>`;
+    // 큰 화면: 아티스트 줄 높이를 남는 화면 높이에 맞춰 늘림 (64~120px, 12-06)
+    try {
+      const gin = el.scheduleViewport.querySelector('.gv2-in'), nRows = gin ? gin.querySelectorAll('.gv2-row:not(.head)').length : 0;
+      if (gin && nRows && window.innerWidth > 900) {
+        const free = window.innerHeight - gin.getBoundingClientRect().top - 90;
+        gin.style.setProperty('--gv2-h', Math.max(64, Math.min(120, Math.floor(free / nRows))) + 'px');
+      }
+    } catch (e) { }
     // 휴대폰처럼 좁은 화면: 06시부터만 보여서 오후 일정이 화면 밖에 있으면 '없는 것'처럼 보임 (11-28)
     //  → 오늘이면 지금 시각, 아니면 그날 가장 이른 막대가 보이게 가로 스크롤을 옮김
     try {
