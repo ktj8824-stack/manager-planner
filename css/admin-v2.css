@@ -100,6 +100,8 @@
 .mv2-head span { text-align: center; font-size: 12px; font-weight: 700; padding: 4px 0; color: #3f3f46; }
 .mv2-head .sun { color: #dc2626; } .mv2-head .sat { color: #2563eb; }
 .mv2-empty { min-height: 104px; }
+/* 12-06: 큰 화면에서 달력이 아래 빈 공간까지 채우게 (칸 높이를 화면에 맞춰 늘림, 작은 화면은 그대로 104px) */
+@media (min-width: 901px) and (min-height: 700px) { .mv2-grid { grid-auto-rows: minmax(104px, 1fr); min-height: calc(100vh - 390px); } }
 .mv2-cell { min-height: 104px; border-radius: 12px; padding: 8px; box-sizing: border-box; display: flex; flex-direction: column; gap: 4px; background: #fff; border: 1px solid #f0f0f2; cursor: pointer; min-width: 0; }
 .mv2-cell:hover { border-color: #D5D9F7; }
 .mv2-cell.today { background: #EEF0FD; border: 2px solid #3B45C4; }
@@ -138,7 +140,7 @@
 .wv2-body { display: grid; grid-template-columns: 56px repeat(7, minmax(0, 1fr)); position: relative; }
 .wv2-hours { position: relative; }
 .wv2-hours span { position: absolute; right: 8px; font-size: 12px; color: #52525b; }
-.wv2-col { position: relative; border-left: 1px solid #f0f0f2; background-image: repeating-linear-gradient(180deg, #f0f0f2 0 1px, transparent 1px 28px); }
+.wv2-col { position: relative; border-left: 1px solid #f0f0f2; background-image: repeating-linear-gradient(180deg, #f0f0f2 0 1px, transparent 1px var(--wpx, 28px)); }
 .wv2-col.today { background-color: #fafaff; }
 .wv2-ev { position: absolute; box-sizing: border-box; border: 0 !important; border-left: 3px solid var(--ev-c, #4C57D6) !important; text-align: left !important; align-items: flex-start !important; justify-content: flex-start !important; border-radius: 6px !important; background: #f4f4f5 !important; padding: 4px 5px !important; overflow: hidden; cursor: pointer; display: flex; flex-direction: column; gap: 2px; box-shadow: none !important; }
 .wv2-ev:hover { background: #E3E6FA !important; z-index: 2; }
@@ -177,7 +179,7 @@
 /* 당일 동선: 아티스트 한 줄 막대 */
 .gv2 { overflow-x: auto; }
 .gv2-in { min-width: 960px; }
-.gv2-row { display: grid; grid-template-columns: 170px 1fr; align-items: center; border-bottom: 1px solid #f0f0f2; min-height: 64px; border-radius: 10px; }
+.gv2-row { display: grid; grid-template-columns: 170px 1fr; align-items: center; border-bottom: 1px solid #f0f0f2; min-height: var(--gv2-h, 64px); border-radius: 10px; }
 .gv2-row.head { min-height: 28px; }
 .gv2-row.late { background: #fef2f2; }
 .gv2-who { display: flex; align-items: center; gap: 10px; padding: 0 6px; min-width: 0; }
@@ -192,7 +194,7 @@
 .gv2-ticks, .gv2-track { position: relative; height: 100%; }
 .gv2-ticks { height: 28px; }
 .gv2-ticks span { position: absolute; top: 6px; transform: translateX(-50%); font-size: 12px; color: #52525b; }
-.gv2-track { height: 64px; }
+.gv2-track { height: var(--gv2-h, 64px); }
 .gv2-bar { position: absolute; top: 14px; height: 36px; box-sizing: border-box; border-radius: 8px !important; padding: 0 8px !important; display: flex !important; align-items: center; font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; border: 0 !important; box-shadow: none !important; text-align: left; }
 .gv2-bar.plan { background: #E3E6FA !important; color: #1e1b4b !important; }
 .gv2-bar.live { background: #3B45C4 !important; color: #fff !important; }
@@ -214,6 +216,7 @@
 .kb2-col { border: 1px solid #e4e4e7; border-radius: 14px; padding: 10px; display: flex; flex-direction: column; gap: 8px; min-height: 420px; background: #fff; }
 .kb2-col.moving, .kb2-col.shop, .kb2-col.onsite { background: #EEF0FD; border-color: #E3E6FA; }
 .kb2-col.done { background: #f4f4f5; }
+@media (min-width: 901px) and (min-height: 700px) { .kb2-col { min-height: max(420px, calc(100vh - 420px)); } }  /* 12-06: 큰 화면에서 아래 빈 공간까지 */
 .kb2-col header { display: flex; align-items: center; gap: 6px; padding: 4px 4px 6px; }
 .kb2-col h3 { margin: 0; font-size: 14px; font-weight: 800; color: #14161A; flex: 1; }
 .kb2-n { font-size: 12px; font-weight: 800; background: #fff; border: 1px solid #e4e4e7; border-radius: 999px; padding: 0 8px; color: #14161A; }
