@@ -19,7 +19,7 @@ const { chromium, devices } = require('playwright');
     await hqStore.saveSchedule({ title: 'B팀 일정', date: ds(2), startTime: '10:00', endTime: '12:00', artistId: B, location: 'MBC', shop: { needed: false } });
     await hqStore.saveSchedule({ title: '전체 회의', date: ds(3), startTime: '10:00', endTime: '11:00', artistId: 'ALL', location: '사옥', shop: { needed: false } });
     Home.selectDate(t.getFullYear(), t.getMonth(), t.getDate()); await new Promise(r => setTimeout(r, 300));
-    const dots = () => [...document.querySelectorAll('#mini-cal-grid .wk-dot')].map(d => d.classList.contains('on') ? 1 : 0).join('');
+    const dots = () => [...document.querySelectorAll('#mini-cal-grid .wk-dot')].slice(Home._WK_BUF || 0, (Home._WK_BUF || 0) + 7).map(d => d.classList.contains('on') ? 1 : 0).join('');   // 보이는 7칸만
     const all = dots();
     Home.artistFilter = A; Home.updateLeftCal(); const onlyA = dots();
     Home.artistFilter = B; Home.updateLeftCal(); const onlyB = dots();
