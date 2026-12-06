@@ -216,6 +216,7 @@ const AutoNav = {
       </div>
       <div style="font-weight:800;font-size:15px;margin:18px 0 0;">3. 휴대폰에 자동 실행 등록</div>
       ${isAndroid ? android + ios : ios + android}
+      ${this.arriveState() ? `<div style="font-weight:800;font-size:15px;margin:18px 0 0;">4. 도착하면 알림 끄기</div>${this.arriveHtml()}` : ''}
       <a href="autonav-guide.html?from=app&os=${isAndroid ? 'android' : 'ios'}" onclick="return AutoNav.guideClick('${isAndroid ? 'android' : 'ios'}')" style="display:flex;align-items:center;justify-content:center;width:100%;height:46px;margin-top:18px;border-radius:12px;background:#3B45C4;color:#fff;font-weight:800;font-size:15px;text-decoration:none;">그림으로 보는 설정 가이드</a>
       <button type="button" onclick="AutoNav.markDone()" style="width:100%;height:46px;margin-top:8px;border-radius:12px;border:1px solid #3B45C4;background:#fff;color:#3B45C4;font-weight:800;font-size:15px;cursor:pointer;">✓ 설정 완료했어요</button>
       <button type="button" onclick="App.closeModal(); AutoNav.test()" style="width:100%;height:46px;margin-top:8px;border-radius:12px;border:1px solid #D5D9F7;background:#EEF0FD;color:#2B338F;font-weight:800;font-size:15px;cursor:pointer;">지금 시험해 보기</button>`;
@@ -299,6 +300,7 @@ const AutoNav = {
     if (document.hidden) return;
     const steps = this._can('alerts') ? this._myDriveSteps() : [];
     this._sendNative(steps);
+    this._arriveFlushLog();
     const now = Date.now();
     const due = steps.find(s => !s.wake && (s.at - now) / 60000 <= 15 && (s.at - now) / 60000 > -5);
     if (!due) return;
@@ -319,6 +321,52 @@ const AutoNav = {
       </div>`, true);
   },
 
+  // ── 도착하면 알림 끄기 (12/04 — 골프장에 먼저 도착했는데 출발 알림이 울림) ──
+  //   출발 알림에 목적지를 붙여 넘기면, 안드로이드 앱이 알림 직전에 위치를 보고 반경 안이면 울리지 않음
+  //   위치 이용에 동의(Loc.ok)한 경우에만 · 위치를 읽으면 확인자료(Loc.log)를 남김
+  _arriveDest(step) {
+    const sch = step.sch, label = String(step.ev.title || step.ev.label || '');
+    if (!sch) return step.ev.location || '';
+    if (/픽업/.test(label) && sch.shop && sch.shop.needed) return sch.shop.address || sch.shop.name || '';
+    if (/복귀/.test(label)) return (sch.departure && (sch.departure.address || sch.departure.place)) || '';
+    return sch.locationAddress || sch.location || '';
+  },
+  _arriveZone(step) {
+    if (!window.RoadPlannerAndroid || !window.RoadPlannerAndroid.arriveStatus || !window.Loc || !Loc.ok()) return {};
+    const place = this._arriveDest(step);
+    if (!place) return {};
+    const golf = /골프|CC\b|컨트리|golf/i.test(place + ' ' + ((step.sch && step.sch.location) || ''));
+    return { arrive: { place, r: golf ? 800 : 300, from: step.at - 90 * 60000, until: step.at + 3 * 3600e3 } };
+  },
+  arriveState() { try { const a = window.RoadPlannerAndroid; return a && a.arriveStatus ? JSON.parse(a.arriveStatus()) : null; } catch (e) { return null; } },
+  arriveToggle() {
+    const st = this.arriveState();
+    if (!st) return;
+    if (!st.on || !st.bgLocation) {
+      if (window.Loc && !Loc.ok()) { if (Loc.ask) Loc.ask('도착하면 알림 끄기').then(v => { if (v === 'yes' || v === true) { window.RoadPlannerAndroid.arriveSet(true); this._nativeSig = ''; } }); return; }
+      window.RoadPlannerAndroid.arriveSet(true);   // 켜기 + 위치 '항상 허용' 안내
+    } else window.RoadPlannerAndroid.arriveSet(false);
+    this._nativeSig = '';
+    setTimeout(() => { const el = document.getElementById('anArrive'); if (el) el.outerHTML = this.arriveHtml(); }, 600);
+  },
+  arriveHtml() {
+    const st = this.arriveState();
+    if (!st) return '';
+    const need = st.on && !st.bgLocation;
+    const sub = !st.on ? '꺼져 있어요 — 목적지에 먼저 와 있어도 출발 알림이 울려요' : need ? "위치를 '항상 허용'으로 바꿔야 해요 — 눌러서 설정" : '켜져 있어요 — 목적지에 먼저 와 있으면 출발 알림을 울리지 않아요';
+    return `<button type="button" id="anArrive" onclick="AutoNav.arriveToggle()" style="width:100%;text-align:left;margin-top:8px;padding:12px 14px;border-radius:12px;border:1px solid ${need ? '#F5C2C7' : '#e2e8f0'};background:#fff;cursor:pointer;">
+      <div style="font-weight:800;font-size:15px;color:#14161A;">📍 도착하면 알림 끄기 ${st.on ? '<span style="color:#3B45C4">ON</span>' : '<span style="color:#9aa0aa">OFF</span>'}</div>
+      <div style="font-size:13px;color:${need ? '#C0392B' : '#5B616E'};margin-top:4px;">${sub}</div></button>`;
+  },
+  /** 폰이 알림 직전에 위치를 읽은 기록 → 위치정보 이용사실 확인자료 */
+  _arriveFlushLog() {
+    const a = window.RoadPlannerAndroid;
+    if (!a || !a.arriveUsed || !window.Loc) return;
+    let used = [];
+    try { used = JSON.parse(a.arriveUsed() || '[]'); } catch (e) { }
+    used.forEach(() => { try { Loc.log('eta', null, '출발 알림 전 목적지 도착 확인 (도착하면 알림 끄기)'); } catch (e) { } });
+  },
+
   // 아이폰 앱(Xcode)에 다음 24시간 출발 알림 목록을 넘긴다 → 앱이 꺼져 있어도 폰이 알림 (앱 쪽 연결은 다음 빌드에서)
   _sendNative(steps) {
     const h = window.webkit?.messageHandlers?.roadplanner;   // 아이폰 앱
@@ -328,7 +376,8 @@ const AutoNav = {
       id: s.id, fireAt: new Date(s.wake ? s.at : s.at - 15 * 60000).toISOString(),
       title: s.wake ? `⏰ 기상·준비 시간 · ${s.ev.time}` : `🚗 15분 뒤 출발 · ${s.ev.time}`,
       body: String(s.ev.title || '').replace(/^\[[^\]]+\]\s*/, ''),
-      url: this.LINK
+      url: this.LINK,
+      ...(s.wake ? {} : this._arriveZone(s))   // 목적지에 먼저 와 있으면 폰이 울리지 않음 (안드로이드 앱)
     }));
     const sig = JSON.stringify(items);
     if (sig === this._nativeSig) return;
