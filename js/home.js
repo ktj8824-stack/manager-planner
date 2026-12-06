@@ -134,6 +134,46 @@ const Home = {
       this.centerSelectedDate();
     }, 80);
     this._fabAutoHide();
+    this._bindWeekSwipe();
+  },
+
+  /** 12-06: 날짜 줄을 손가락으로 왼쪽·오른쪽으로 밀면 다음 주·이전 주 (화살표와 같음, 손을 따라 살짝 움직임) */
+  _bindWeekSwipe() {
+    const g = U.$('#mini-cal-grid');
+    if (!g || g.dataset.swipe) return;
+    g.dataset.swipe = '1';
+    g.style.touchAction = 'pan-y';   // 위아래 스크롤은 그대로, 옆으로만 가로챔
+    let x0 = null, y0 = 0, dx = 0, horiz = null;
+    const reset = () => { g.style.transition = 'transform .18s ease'; g.style.transform = ''; };
+    g.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      x0 = e.clientX; y0 = e.clientY; dx = 0; horiz = null;
+    });
+    g.addEventListener('pointermove', (e) => {
+      if (x0 === null) return;
+      dx = e.clientX - x0; const dy = e.clientY - y0;
+      if (horiz === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) horiz = Math.abs(dx) > Math.abs(dy);
+      if (horiz) { g.style.transition = 'none'; g.style.transform = `translateX(${dx * 0.6}px)`; }
+    });
+    const end = () => {
+      if (x0 === null) return;
+      x0 = null;
+      if (!horiz) return;
+      g._swiped = true; setTimeout(() => { g._swiped = false; }, 350);   // 손을 뗄 때 날짜가 눌리지 않게
+      if (Math.abs(dx) < 50) { reset(); return; }
+      const dir = dx < 0 ? 1 : -1;   // 왼쪽으로 밀면 다음 주
+      g.style.transition = 'transform .14s ease, opacity .14s ease';
+      g.style.transform = `translateX(${-dir * 35}%)`; g.style.opacity = '0';
+      setTimeout(() => {
+        if (dir > 0) this.nextMonth(); else this.prevMonth();
+        g.style.transition = 'none'; g.style.transform = `translateX(${dir * 35}%)`;
+        void g.offsetWidth;
+        g.style.transition = 'transform .18s ease, opacity .18s ease'; g.style.transform = ''; g.style.opacity = '';
+      }, 140);
+    };
+    g.addEventListener('pointerup', end);
+    g.addEventListener('pointercancel', () => { if (x0 !== null) { x0 = null; reset(); } });
+    g.addEventListener('click', (e) => { if (g._swiped) { e.stopPropagation(); e.preventDefault(); } }, true);
   },
 
   // 타임라인 영역(오른쪽 칸)만 스크롤한다. scrollIntoView는 앱 전체 틀까지 밀어서 화면이 잘리는 문제가 있었음

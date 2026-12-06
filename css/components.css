@@ -1210,7 +1210,7 @@ div.art-add.locked button { margin-top:6px; border:0; background:#3B45C4; color:
 .bnav-ai .bnav-ai-ico { display:none; }
 
 /* 위: 이번 주 한 줄 */
-.wk { background:#FFFFFF; border-bottom:1px solid #E6E7EB; padding:8px 12px 10px; flex-shrink:0; }
+.wk { background:#FFFFFF; border-bottom:1px solid #E6E7EB; padding:8px 12px 10px; flex-shrink:0; overflow:hidden; }
 .wk-head { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 4px 6px; }
 .wk-head b { font-size:15px; font-weight:700; color:#14161A; }
 .wk-arrows { display:flex; align-items:center; gap:2px; }
