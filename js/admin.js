@@ -4232,7 +4232,9 @@ document.addEventListener('DOMContentLoaded', () => {
       try { prevSch = (await window.hqStore.getSchedules()).find(x => x.id === schData.id) || null; if (prevSch) prevSch = JSON.parse(JSON.stringify(prevSch)); } catch (e) { }
 
       // 11/23 R15: 매니저가 이미 단계를 누른 오늘 일정의 시작 시각을 바꾸면 저장 전에 한 번 알림 (취소하면 저장 안 함)
-      const firstDep = (tl) => (Array.isArray(tl) ? tl : []).find(x => x && x.time && /^\[(픽업|현장 이동)/.test(String(x.label || '')));
+      // 12/07 점검: 매니저가 이미 누른(출발·완료) 출발 단계는 건너뜀 — 아티스트 태우고 가는 중에 '출발 07:25→06:55'(지난 픽업)가 아니라
+      //            아직 남은 출발(예: 샵에서 현장 이동 09:20→08:50)을 알려 줌. 남은 출발이 없으면 출발 바뀜은 적지 않음
+      const firstDep = (tl) => (Array.isArray(tl) ? tl : []).find(x => x && x.time && !x.done && !x.moving && /^\[(픽업|현장 이동)/.test(String(x.label || '')));
       try {
         const ptl = prevSch && Array.isArray(prevSch.timeline) ? prevSch.timeline : [];
         const pressed = ptl.filter(x => x && (x.done || x.moving));
