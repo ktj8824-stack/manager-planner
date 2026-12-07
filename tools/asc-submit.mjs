@@ -48,6 +48,7 @@ const builds = (await api('GET', `/v1/builds?filter[app]=${app.id}&filter[preRel
 const build = E.BUILD_NUMBER ? builds.find(b => b.attributes.version === E.BUILD_NUMBER) : builds[0];
 if (!build) throw new Error(`버전 ${E.VERSION} 로 처리 완료된 빌드가 없어요 (있는 빌드: ${builds.map(b => b.attributes.version).join(', ') || '없음'})`);
 log('붙일 빌드:', build.attributes.version, build.attributes.uploadedDate);
+if (dry && !ver) { log('DRY_RUN — 새 버전은 아직 안 만들어서 여기까지 확인'); process.exit(0); }
 if (!dry) await api('PATCH', `/v1/appStoreVersions/${ver.id}/relationships/build`, { data: { type: 'builds', id: build.id } });
 
 // 3) 새로운 기능 문구 (모든 언어 칸)
