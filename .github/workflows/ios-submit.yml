@@ -1,0 +1,43 @@
+# 앱스토어 심사 제출 (맥 없이) — 새 버전 만들기 → 이 버전으로 올린 최신 빌드 붙이기 → '새로운 기능' 문구 → 심사 제출
+# 먼저 'iOS 앱스토어 올리기'로 같은 버전 빌드를 올려 두세요. Secrets: ASC_KEY_ID · ASC_ISSUER_ID · ASC_KEY_P8
+name: iOS 심사 제출
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: '버전 (예: 1.0.1)'
+        required: true
+      whats_new:
+        description: '새로운 기능 (앱스토어에 보이는 문구)'
+        required: true
+        default: '앱 아이콘을 새 디자인으로 바꾸고 안정성을 개선했어요.'
+      build_number:
+        description: '빌드 번호 (비우면 이 버전의 최신 빌드)'
+        required: false
+      dry_run:
+        description: '1 이면 확인만 하고 제출 안 함'
+        required: false
+        default: '0'
+jobs:
+  submit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 심사 제출
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          BUNDLE_ID: kr.roadplanner.app
+          VERSION: ${{ inputs.version }}
+          WHATS_NEW: ${{ inputs.whats_new }}
+          BUILD_NUMBER: ${{ inputs.build_number }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/k"; printf '%s\n' "$ASC_KEY_P8" | tr -d '\r' > "$RUNNER_TEMP/k/key.p8"
+          ASC_KEY_PATH="$RUNNER_TEMP/k/key.p8" node tools/asc-submit.mjs; rc=$?; rm -rf "$RUNNER_TEMP/k"; exit $rc
