@@ -159,7 +159,7 @@ const TmapAPI = {
    */
   async getRouteTimeAt(startX, startY, endX, endY, at, mode = 'arrive') {
     if (!startX || !startY || !endX || !endY || !at) return null;
-    const data = await RouteProxy.call('tmap_route_at', { sx: startX, sy: startY, ex: endX, ey: endY, at, mode }, 10000);
+    const data = await RouteProxy.call('tmap_route_at', { sx: startX, sy: startY, ex: endX, ey: endY, at, mode }, 25000);   // 장거리(서울→부산) 예측은 오래 걸림 (12-08)
     const f = data && Array.isArray(data.features) && data.features[0];
     const sec = f && f.properties && Number(f.properties.totalTime);
     return sec > 0 ? Math.ceil(sec / 60) : null;

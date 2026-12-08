@@ -181,7 +181,7 @@
     } catch (e) { }
     box.innerHTML = head + basis + learnHtml
       + (first ? `<div class="sr-lead"><span>${hasMgr ? esc(mgr) + ' 출발' : '첫 출발'}</span><b>${esc(first.time)}</b></div>` : '')
-      + `<ol class="sr-list${useReal ? '' : ' est'}">${tl.map(x => { const k = KIND(x.label || ''); return `<li class="k-${esc(k)}"><b>${esc(x.time || '')}</b><span><em>${ICON[k] || '•'}</em>${esc(clean(x.label))}${x.desc ? `<small>${esc(x.desc)}</small>` : ''}</span></li>`; }).join('')}</ol>`
+      + `<ol class="sr-list${useReal ? '' : ' est'}">${tl.map(x => { const k = KIND(x.label || ''); return `<li class="k-${esc(k)}"><b>${esc(x.time || '')}</b><span><em>${ICON[k] || '•'}</em>${esc(clean(x.label))}${x.desc ? `<small>${esc(typeof fmtTravelDesc === 'function' ? fmtTravelDesc(x.desc) : x.desc)}</small>` : ''}</span></li>`; }).join('')}</ol>`
       + warns.map(w => `<div class="sr-warn">⚠️ ${esc(w)}</div>`).join('')
       + `<p class="sr-note">${hasMgr ? `저장하면 ${esc(mgr)} 앱 타임라인에 이 동선이 들어가요.` : '담당 매니저를 고르면 그 매니저 앱 타임라인에 들어가요.'}</p>`;
   };
