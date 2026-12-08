@@ -18,7 +18,17 @@
     <uses-permission android:name="android.permission.VIBRATE" />
 
     <!-- 티맵·카카오맵·카카오내비 앱을 열 수 있게 (안드로이드 11 이상 패키지 조회 규칙) -->
+        <!-- 차에 타면 자동 길안내 (JM 플래너 공통 · 12-08) -->
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT" />
+
     <queries>
+        <!-- 차에 타면 자동 길안내: 다른 JM 플래너와 순서 정하기 -->
+        <package android:name="kr.myplanner.app" />
+        <package android:name="com.myB" />
+        <package android:name="kr.ceoplanner.app" />
+        <package android:name="kr.salesplanner.app" />
         <package android:name="com.skt.tmap.ku" />
         <package android:name="net.daum.android.map" />
         <package android:name="com.locnall.KimGiSa" />
@@ -84,5 +94,21 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+            <!-- 차에 타면 자동 길안내 (JM 플래너 공통 · 12-08) -->
+        <receiver android:name=".CarConnectReceiver" android:exported="true">
+            <intent-filter><action android:name="android.bluetooth.device.action.ACL_CONNECTED" /></intent-filter>
+        </receiver>
+        <receiver android:name=".CarClaimReceiver" android:exported="true">
+            <intent-filter><action android:name="kr.jmplanner.CARNAV_CLAIM" /></intent-filter>
+        </receiver>
+        <activity
+            android:name=".CarNavActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:showWhenLocked="true"
+            android:turnScreenOn="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:excludeFromRecents="true"
+            android:exported="false" />
     </application>
 </manifest>
