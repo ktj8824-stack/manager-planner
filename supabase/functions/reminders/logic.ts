@@ -89,6 +89,8 @@ export async function retimeSchedule(route: Route, s: Row, ymd: string) {
   if (tl.slice(0, iMain + 1).some((x) => (x.done || x.moving) && !/^\[기상/.test(String(x.label || "")))) return null;     // 이미 시작한 일정은 건드리지 않음
   const wait = Number((String(tl[iMain].desc || "").match(/(\d+)분 전\(/) || [])[1] ?? 10);
   const buf = Number((String(tl[iMove].desc || "").match(/버퍼 (\d+)분/) || [])[1] ?? 10);
+  // 장거리 휴게소 (12-08): 운전 2시간마다 15분 (앱 restStopMin 과 같은 규칙)
+  const rest = (t: number) => { const n = Math.floor((Math.round(t) - 1) / 120); return n > 0 ? n * 15 : 0; };
   const shop = s.shop_info && s.shop_info.needed ? s.shop_info : null;
   const dep = s.departure_info || {};
   const depText = dep.address || dep.place || "";
@@ -98,7 +100,7 @@ export async function retimeSchedule(route: Route, s: Row, ymd: string) {
   const t2 = await predict(route, shop ? shopText : depText, String(s.location || ""), ymd, arrive);
   if (!t2) return null;
   const newTimes: Record<number, { time: string; travel: number; at: number }> = {};
-  const move = arrive - t2 - buf;
+  const move = arrive - t2 - buf - rest(t2);
   newTimes[iMove] = { time: min2hm(move), travel: t2, at: arrive };
   const iShop = tl.findIndex((x, i) => i < iMove && tag(x.label) === "헤어·메이크업");
   const iPick = tl.findIndex((x, i) => i < iMove && tag(x.label) === "픽업 출발");
@@ -107,7 +109,7 @@ export async function retimeSchedule(route: Route, s: Row, ymd: string) {
     const shopArrive = move - dur;
     const t1 = await predict(route, depText, shopText, ymd, shopArrive);
     newTimes[iShop] = { time: min2hm(shopArrive), travel: 0, at: shopArrive };
-    if (t1) newTimes[iPick] = { time: min2hm(shopArrive - t1 - buf), travel: t1, at: shopArrive };
+    if (t1) newTimes[iPick] = { time: min2hm(shopArrive - t1 - buf - rest(t1)), travel: t1, at: shopArrive };
     else delete newTimes[iShop];
   }
   const changes: string[] = [];
@@ -118,7 +120,7 @@ export async function retimeSchedule(route: Route, s: Row, ymd: string) {
     maxDiff = Math.max(maxDiff, diff);
     if (v.time !== tl[i].time) changes.push(`${tag(tl[i].label)} ${tl[i].time}→${v.time}`);
     tl[i].time = v.time;
-    if (v.travel) tl[i].desc = `이동 약 ${v.travel}분 + 버퍼 ${buf}분 배정 (예상 소요 약 ${v.travel + buf}분 · 오늘 ${min2hm(v.at)} 도착 기준 교통 예측)`;
+    if (v.travel) { const r = rest(v.travel); tl[i].desc = `이동 약 ${v.travel}분 + 버퍼 ${buf}분${r ? ` + 휴게소 ${r}분` : ""} 배정 (예상 소요 약 ${v.travel + buf + r}분 · 그날 교통 예측)`; }
   }
   if (maxDiff < 5) return { timeline: null, changes: [] };
   // 기상·준비 단계도 첫 출발에 맞춰 같이 옮김
