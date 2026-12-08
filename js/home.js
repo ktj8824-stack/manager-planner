@@ -1029,7 +1029,7 @@ const Home = {
             const tMin = parseInt(travelMatch[1], 10) || 0;
             const bMin = bufferMatch ? parseInt(bufferMatch[1], 10) : 0;
             const basis = (cleanDesc.match(/·\s*([^·]+?)\)\s*$/) || [])[1];
-            cleanDesc = `이동 약 ${typeof fmtMinKo === 'function' ? fmtMinKo(tMin) : tMin + '분'}${bMin > 0 ? ` + 버퍼 ${bMin}분` : ''}${basis ? ' · ' + basis.trim() : ''}`;
+            cleanDesc = `이동 약 ${typeof fmtMinKo === 'function' ? fmtMinKo(tMin) : tMin + '분'}${bMin > 0 ? ` + 버퍼 ${bMin}분` : ''}${basis ? ' · ' + basis.trim().replace(/^.*도착 기준 교통 예측$/, '그날 교통 예측') : ''}`;
           }
         }
         descLine = cleanDesc;

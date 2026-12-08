@@ -128,7 +128,8 @@ function fmtMinKo(n) {
   return m ? `${h}시간 ${m}분` : `${h}시간`;
 }
 function fmtTravelDesc(t) {
-  return String(t || '').replace(/(약\s*)(\d+)분(?!\s*전)/g, (all, pre, n) => Number(n) >= 60 ? pre + fmtMinKo(n) : all);
+  return String(t || '').replace(/(약\s*)(\d+)분(?!\s*전)/g, (all, pre, n) => Number(n) >= 60 ? pre + fmtMinKo(n) : all)
+    .replace(/·\s*[^·]*?도착 기준 교통 예측/g, '· 그날 교통 예측');   // 예전 긴 문구 '12/12(토) 12:20 도착 기준 교통 예측' → 짧게 (12-08)
 }
 window.fmtMinKo = fmtMinKo;
 window.fmtTravelDesc = fmtTravelDesc;
@@ -2192,7 +2193,7 @@ class HQDataStore {
         const label = isNaN(d0) ? '' : `${d0.getMonth() + 1}/${d0.getDate()}(${DAYS[d0.getDay()]}) `;
         if (at && atMs > Date.now() + 10 * 60000 && typeof TmapAPI !== 'undefined' && TmapAPI.getRouteTimeAt) {
           const m = await TmapAPI.getRouteTimeAt(a.x, a.y, b.x, b.y, at, 'arrive');
-          if (m) return { minutes: m, isRealtime: true, predicted: true, note: `${label}${arriveTimeStr} 도착 기준 교통 예측`, provider: 'tmap_timemachine' };
+          if (m) return { minutes: m, isRealtime: true, predicted: true, note: '그날 교통 예측', provider: 'tmap_timemachine' };
         }
         let m = null;
         if (typeof TmapAPI !== 'undefined' && TmapAPI.getRouteTime) m = await TmapAPI.getRouteTime(a.x, a.y, b.x, b.y);

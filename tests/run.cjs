@@ -30,7 +30,7 @@ const TESTS = [
   ['출발 15분 전 화면 알림', 'web/dep-alert-test.cjs', [], [/13분 뒤 출발/, /"fireAt"/, /"🚗 다음 일정 · 11:25 출발 next-X-1 true"\n \]/, /"cleared": 0/]],
   ['이동 중 지연 예상', 'web/delay-test.cjs', [], [/지연 예상 약 15분/, /"log": "\[지연 예상\]/]],
   ['길안내 좌표 (이름+주소)', 'web/nav-fix-test.cjs', [], [/tmap:\/\/route\?goalname=/, /kakaomap:\/\/route\?ep=/, /goalname=%EA%B0%95%EB%82%A8%EC%95%84%EB%A5%B4%EB%88%84%EB%B3%B4%EC%94%A8%ED%8B%B0&goalx=127.0281&goaly=37.4934/]],
-  ['그날 교통 예측 동선', 'web/tm-test.cjs', [], [/도착 기준 교통 예측/, /현재 교통 기준/]],
+  ['그날 교통 예측 동선', 'web/tm-test.cjs', [], [/그날 교통 예측/, /현재 교통 기준/]],
   ['완료 단계 접기', 'web/fold-test.cjs', [], [/완료된 단계 2개/]],
   ['현장 메모', 'web/venue-test.cjs', [], [/현장 메모 2/, /지하 2층 B구역 주차/]],
   ['예약 알림 (출발·밤 요약·본사 알림 끄기)', 'server/rem-test.mts', [], [/13분 뒤 출발/, /매니저 확인 대기 1건 · 담당 미지정 1건/, /개인유료일정/, /개인무료일정/, /prefOff hq: 0 mgr: [1-9]/, /pre: 3 3 🚗 다음 일정 · 10:55 출발 next-s1-0 true/, /sameTag: true/, /변경 확인 대기 1건 · 앱에서 \[모두 확인했습니다\] 한 번이면 끝/]],
