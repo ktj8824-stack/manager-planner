@@ -1029,7 +1029,7 @@ const Home = {
             const tMin = parseInt(travelMatch[1], 10) || 0;
             const bMin = bufferMatch ? parseInt(bufferMatch[1], 10) : 0;
             const basis = (cleanDesc.match(/·\s*([^·]+?)\)\s*$/) || [])[1];
-            cleanDesc = `이동 약 ${tMin}분${bMin > 0 ? ` + 버퍼 ${bMin}분` : ''}${basis ? ' · ' + basis.trim() : ''}`;
+            cleanDesc = `이동 약 ${typeof fmtMinKo === 'function' ? fmtMinKo(tMin) : tMin + '분'}${bMin > 0 ? ` + 버퍼 ${bMin}분` : ''}${basis ? ' · ' + basis.trim() : ''}`;
           }
         }
         descLine = cleanDesc;
@@ -2059,7 +2059,7 @@ const Home = {
     // 앞 일정 끝 + 이동 시간이 도착 목표보다 늦으면 저장 전에 물어봄
     if (chained) {
       const late = await this._chainLate(chainPrev, schData);
-      if (late && !(await Ask.confirm(`앞 일정이 ${chainPrev.endTime}에 끝나 ${late.arrive}쯤 도착해요.\n(도착 목표 ${late.target} · 이동 약 ${late.travel}분)\n그대로 저장할까요?`, { okLabel: '저장' }))) return;
+      if (late && !(await Ask.confirm(`앞 일정이 ${chainPrev.endTime}에 끝나 ${late.arrive}쯤 도착해요.\n(도착 목표 ${late.target} · 이동 약 ${typeof fmtMinKo === 'function' ? fmtMinKo(late.travel) : late.travel + '분'})\n그대로 저장할까요?`, { okLabel: '저장' }))) return;
     }
 
     const btn = g('m-sch-submit');

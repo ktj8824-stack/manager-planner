@@ -1292,6 +1292,9 @@ div.art-add.locked button { margin-top:6px; border:0; background:#3B45C4; color:
 .rs.moving .rs-dot { background:#3B45C4; border-color:#3B45C4; box-shadow:0 0 0 4px #E3E6FA; }
 .rs.moving .rs-body { border-color:#B4BBF0; }
 .rs.main .rs-dot { background:#14161A; border-color:#14161A; }
+/* 메인 일정 카드: 얇은 금색 외곽선 (12-08, 새 R 아이콘 색) */
+.rs.main .rs-body { border:1.5px solid #C9A050; box-shadow:0 0 0 3px rgba(201,160,80,.12); }
+.rs.main .rs-tag { color:#9A7428; }
 .rs.step-past { opacity:0.55; }
 .rs-fold { display:flex; align-items:center; gap:10px; width:100%; margin:0 0 12px; padding:0 14px; min-height:44px; border-radius:12px; border:1px solid #E6E7EB; background:#FFFFFF; color:#4A4F5A; font:inherit; font-size:14px; font-weight:600; cursor:pointer; text-align:left; }
 .rs-fold-dot { width:8px; height:8px; border-radius:50%; background:#1F7A4C; }

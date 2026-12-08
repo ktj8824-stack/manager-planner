@@ -4349,7 +4349,7 @@ document.addEventListener('DOMContentLoaded', () => {
             return sameKind ? { ...st, done: !!o.done, doneAt: o.doneAt || null, moving: !!o.moving } : st;
           });
           const changes = merged.map((st, i) => (old[i] && old[i].time !== st.time) ? `${String(st.label || '').replace(/^\[([^\]]+)\].*$/, '$1')} ${old[i].time}→${st.time}` : null).filter(Boolean);
-          const notes = merged.filter(st => /예측|기준|추정/.test(st.desc || '')).map(st => '· ' + String(st.label || '').replace(/^\[([^\]]+)\].*$/, '$1') + ': ' + (String(st.desc).match(/이동 약 \d+분/) || [''])[0] + ' (' + (String(st.desc).match(/· ([^·]+?)\)\s*$/) || ['', ''])[1] + ')');
+          const notes = merged.filter(st => /예측|기준|추정/.test(st.desc || '')).map(st => '· ' + String(st.label || '').replace(/^\[([^\]]+)\].*$/, '$1') + ': ' + (typeof fmtTravelDesc === 'function' ? fmtTravelDesc : (x => x))((String(st.desc).match(/이동 약 \d+분/) || [''])[0]) + ' (' + (String(st.desc).match(/· ([^·]+?)\)\s*$/) || ['', ''])[1] + ')');
           if (!changes.length) { alert('✅ 그날 교통 예측으로 다시 계산해 봤는데 바뀐 시간이 없어요.\n\n' + notes.join('\n')); return; }
           if (!(await Ask.confirm('그날 교통 예측으로 다시 계산한 결과예요.\n\n' + changes.join('\n') + '\n\n' + notes.join('\n') + '\n\n이대로 바꿀까요? (담당 매니저에게 확인 요청이 가요)', { okLabel: '바꾸기' }))) return;
           await window.hqStore.updateSchedule(schId, { timeline: merged });
