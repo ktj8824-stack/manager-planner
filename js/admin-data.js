@@ -143,11 +143,38 @@ function fmtTravelDesc(t) {
 window.fmtMinKo = fmtMinKo;
 window.fmtTravelDesc = fmtTravelDesc;
 
+// 같은 장소인지 (도로명 + 번지로 비교: '테헤란로 152', 'APEC로 55') — 12-09
+function placeKeyOf(t) {
+  const m = /([가-힣A-Za-z0-9]+(?:로|길))\s*(\d+(?:-\d+)?)/.exec(String(t || ''));
+  return m ? m[1] + m[2] : '';
+}
+function samePlace(a, b) { const x = placeKeyOf(a), y = placeKeyOf(b); return !!x && x === y; }
+window.samePlace = samePlace;
+
+// 일정 끝 단계 — 일정 종류에 맞는 문구 (예전엔 모든 일정이 '협찬 의상 수거…') — 12-09
+function wrapStepFor(schedule) {
+  const t = `${schedule.title || ''} ${schedule.location || ''}`;
+  const cat = String(schedule.category || '');
+  if (/출국/.test(t)) return { label: '[현장 철수] 출국 배웅 후 복귀', desc: '수속·출국 확인 후 사옥/숙소로 복귀' };
+  if (/입국|귀국|마중/.test(t)) return { label: '[현장 철수] 아티스트 픽업 후 이동', desc: '입국장에서 만나 숙소로 이동' };
+  if (/국내선|탑승/.test(t)) return { label: '[현장 철수] 탑승 완료', desc: '도착 공항에서 다음 일정으로 이동' };
+  if (/체크인/.test(t)) return { label: '[현장 철수] 숙소 도착 · 휴식', desc: '다음 일정 전까지 휴식' };
+  if (cat === 'meeting' || /회의|미팅|송년회/.test(t)) return { label: '[현장 철수] 일정 종료', desc: '종료 후 다음 일정 또는 복귀' };
+  return { label: '[현장 철수] 일정 종료 및 복귀 이동', desc: '협찬 의상 수거, 준비물 점검 후 숙소/사옥 복귀' };
+}
+window.wrapStepFor = wrapStepFor;
+
 // 동선 맨 앞에 '기상·준비' 단계 (첫 출발 시각 - 준비 시간, 기본 60분 · 0이면 넣지 않음)
-function addWakeStep(timeline, schedule) {
+function addWakeStep(timeline, schedule, all) {
   try {
     // 같은 날 앞 일정 현장에서 이어서 출발하는 일정은 이미 깨어 있으니 기상 단계 없음 (11-18)
     if (schedule && schedule.departure && typeof schedule.departure === 'object' && schedule.departure.chained) return timeline;
+    // 같은 아티스트가 그날 더 이른 일정이 있으면 이미 움직이는 중 → 기상 단계 없음 (12-09: 비행기 안에서 '기상' 나오던 것)
+    const aid = schedule && schedule.artistId;
+    if (aid && aid !== 'ALL' && Array.isArray(all) && all.some(o => o && o.id !== schedule.id && o.date === schedule.date && o.artistId === aid
+      && !['취소', 'cancelled'].includes(o.status) && String(o.startTime || '') < String(schedule.startTime || ''))) return timeline;
+    // 출발지가 곧 현장이면 (사옥에서 사옥 회의) 준비 단계도 없음
+    if (Array.isArray(timeline) && timeline.length && /^\[메인/.test(timeline[0].label || '')) return timeline;
     if (!Array.isArray(timeline) || !timeline.length || timeline.some(s => /^\[기상/.test(s.label || ''))) return timeline;
     const prep = Number(localStorage.getItem('bp_buffer_prep') ?? 60);
     if (!(prep > 0)) return timeline;
@@ -158,7 +185,8 @@ function addWakeStep(timeline, schedule) {
     const v = ((min % 1440) + 1440) % 1440;
     timeline.unshift({
       time: `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`, dayOffset: Math.floor(min / 1440),
-      label: '[기상·준비] 기상 및 외출 준비', desc: `첫 출발(${first.time}) ${prep}분 전 · 준비 시간은 내 정보에서 바꿀 수 있어요`, done: false,
+      label: (v >= 660 && v < 1320) ? '[기상·준비] 출발 준비' : '[기상·준비] 기상 및 외출 준비',   // 오전 11시~밤 10시는 '기상'이 어색해서 (12-09)
+      desc: `첫 출발(${first.time}) ${prep}분 전 · 준비 시간은 내 정보에서 바꿀 수 있어요`, done: false,
     });
   } catch (e) { }
   return timeline;
@@ -740,8 +768,8 @@ function getInitialMockSchedules() {
     if (schedule.endTime) {
       timeline.push({
         time: schedule.endTime, dayOffset: (String(schedule.endTime) < String(schedule.startTime) ? 1 : 0),
-        label: `[현장 철수] 일정 종료 및 복귀 이동`,
-        desc: '협찬 의상 수거, 준비물 점검 후 숙소/사옥 복귀',
+        label: wrapStepFor(schedule).label,
+        desc: wrapStepFor(schedule).desc,
         done: false
       });
     }
@@ -2428,6 +2456,8 @@ class HQDataStore {
         desc: `이동 약 ${travelShopToMain}분 + 버퍼 ${travelBuffer}분${restShopToMain ? ` + 휴게소 ${restShopToMain}분` : ''} 배정 (예상 소요 약 ${travelShopToMain + travelBuffer + restShopToMain}분 · ${travelShopToMainInfo.note})`,
         done: false
       });
+    } else if (samePlace(departureAddress, mainLocation) || samePlace(departureAddress, `${schedule.locationAddress || ''} ${schedule.location || ''}`)) {
+      // 출발지가 곧 현장 (벡스코 리허설 → 같은 벡스코 공연, 사옥 → 사옥 회의실): 이동 단계 없음 (12-09)
     } else {
       // 샵 미경유: [숙소/출발지 ➡️ 메인 현장] 일정 날짜/시간대별 정밀 예측
       const travelDepartToMainInfo = await this.getTravelDuration(departureAddress, mainLocation, 40, dayOf(targetArriveMinutes), fmt(targetArriveMinutes));
@@ -2456,13 +2486,13 @@ class HQDataStore {
     if (schedule.endTime) {
       timeline.push({
         time: schedule.endTime, dayOffset: (String(schedule.endTime) < String(schedule.startTime) ? 1 : 0),
-        label: `[현장 철수] 일정 종료 및 복귀 이동`,
-        desc: '협찬 의상 수거, 준비물 점검 후 숙소/사옥 복귀',
+        label: wrapStepFor(schedule).label,
+        desc: wrapStepFor(schedule).desc,
         done: false
       });
     }
 
-    return addWakeStep(timeline, schedule);
+    return addWakeStep(timeline, schedule, typeof this.getSchedules === 'function' ? this.getSchedules() : []);
   }
 
   // 매니저용 스마트 동선 타임라인 역산 생성기 (동기 기본형)
@@ -2516,6 +2546,8 @@ class HQDataStore {
         desc: `이동 약 ${travelShopToMain}분 + 버퍼 ${travelBuffer}분${restShopToMain ? ` + 휴게소 ${restShopToMain}분` : ''} 배정 (예상 소요 약 ${travelShopToMain + travelBuffer + restShopToMain}분 · 임시 추정, 동선 다시 계산 필요)`,
         done: false
       });
+    } else if (samePlace((schedule.departure && (schedule.departure.address || schedule.departure.place)) || '', `${schedule.locationAddress || ''} ${schedule.location || ''}`)) {
+      // 출발지가 곧 현장 (벡스코 리허설 → 같은 벡스코 공연, 사옥 → 사옥 회의실): 이동 단계 없음 (12-09)
     } else {
       const travelDepartToMain = roughTravelMin((schedule.departure && (schedule.departure.address || schedule.departure.place)) || '', `${schedule.locationAddress || ''} ${schedule.location || ''}`, 35).minutes;
       const restDepartToMain = restStopMin(travelDepartToMain);
@@ -2541,13 +2573,13 @@ class HQDataStore {
     if (schedule.endTime) {
       timeline.push({
         time: schedule.endTime, dayOffset: (String(schedule.endTime) < String(schedule.startTime) ? 1 : 0),
-        label: `[현장 철수] 일정 종료 및 복귀 이동`,
-        desc: '협찬 의상 수거, 준비물 점검 후 숙소/사옥 복귀',
+        label: wrapStepFor(schedule).label,
+        desc: wrapStepFor(schedule).desc,
         done: false
       });
     }
 
-    return addWakeStep(timeline, schedule);
+    return addWakeStep(timeline, schedule, typeof this.getSchedules === 'function' ? this.getSchedules() : []);
   }
 
   notifyChange(type, payload = null) {
