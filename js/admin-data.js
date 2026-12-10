@@ -158,8 +158,8 @@ function wrapStepFor(schedule) {
   if (/출국/.test(t)) return { label: '[현장 철수] 출국 배웅 후 복귀', desc: '수속·출국 확인 후 사옥/숙소로 복귀' };
   if (/입국|귀국|마중/.test(t)) return { label: '[현장 철수] 아티스트 픽업 후 이동', desc: '입국장에서 만나 숙소로 이동' };
   if (/국내선|탑승/.test(t)) return { label: '[현장 철수] 탑승 완료', desc: '도착 공항에서 다음 일정으로 이동' };
-  if (/체크인/.test(t)) return { label: '[현장 철수] 숙소 도착 · 휴식', desc: '다음 일정 전까지 휴식' };
-  if (cat === 'meeting' || /회의|미팅|송년회/.test(t)) return { label: '[현장 철수] 일정 종료', desc: '종료 후 다음 일정 또는 복귀' };
+  if (/체크인|귀경|숙소 도착/.test(t)) return { label: '[현장 철수] 숙소 도착 · 휴식', desc: '다음 일정 전까지 휴식' };
+  if ((cat === 'meeting' && !/팬미팅/.test(t)) || /회의|(^|[^팬])미팅|송년회/.test(t)) return { label: '[현장 철수] 일정 종료', desc: '종료 후 다음 일정 또는 복귀' };
   return { label: '[현장 철수] 일정 종료 및 복귀 이동', desc: '협찬 의상 수거, 준비물 점검 후 숙소/사옥 복귀' };
 }
 window.wrapStepFor = wrapStepFor;

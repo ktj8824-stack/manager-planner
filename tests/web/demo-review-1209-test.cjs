@@ -28,7 +28,7 @@ const BASE = process.argv[2];
       con: lab(out.r2), conWrap: out.r2.at(-1).label,
       jeju: lab(out.f2), flyWrap: out.f1.at(-1).label,
       meet: lab(out.m1), meetWrap: out.m1.at(-1).label,
-      pm: lab(out.p1),
+      pm: lab(out.p1), fanWrap: st.generateAutoTimeline({ ...pm, id: 'x9', title: 'LUNAS 크리스마스 팬미팅', category: 'fansign' }).at(-1).label,
     };
   });
   console.log(JSON.stringify(R), 'errs', JSON.stringify(errs));
