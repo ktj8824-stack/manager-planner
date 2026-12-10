@@ -130,6 +130,8 @@ export async function retimeSchedule(route: Route, s: Row, ymd: string) {
     const prep = Number((String(tl[iWake].desc || "").match(/(\d+)분 전/) || [])[1] ?? 60);
     const w = hm2min(firstRun.time) - prep;
     if (w >= 0 && min2hm(w) !== tl[iWake].time) { changes.push(`기상·준비 ${tl[iWake].time}→${min2hm(w)}`); tl[iWake].time = min2hm(w); }
+    // 설명의 '첫 출발(08:53)'도 새 출발 시각으로 (12-10: 시각만 바뀌고 설명은 예전 그대로였음)
+    tl[iWake].desc = String(tl[iWake].desc || "").replace(/첫 출발\(\d{1,2}:\d{2}\)/, `첫 출발(${firstRun.time})`);
   }
   return { timeline: tl, changes };
 }
