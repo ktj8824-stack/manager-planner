@@ -225,7 +225,7 @@ window.Admin = {
     if (ceoInput) ceoInput.value = ceoName;
 
     // 2. 버퍼 기본값 로드
-    const shopBuf = localStorage.getItem('bp_buffer_shop') || '120';
+    const shopBuf = localStorage.getItem('bp_buffer_shop') || '90';
     const travelBuf = localStorage.getItem('bp_buffer_travel') || '10';
     const waitBuf = localStorage.getItem('bp_buffer_wait') || '10';
     const shopInput = document.getElementById('setting-buffer-shop');
@@ -275,7 +275,7 @@ window.Admin = {
 
     this.updateHeaderUserInfo();
 
-    const shopVal = shopInput ? shopInput.value : '120';
+    const shopVal = shopInput ? shopInput.value : '90';
     const travelVal = travelInput ? travelInput.value : '10';
     const waitVal = waitInput ? waitInput.value : '10';
 
@@ -287,29 +287,40 @@ window.Admin = {
     const lateAlert = document.getElementById('setting-late-alert');
     if (lateAlert) localStorage.setItem('hq_late_alert', lateAlert.checked ? '1' : '0');
 
-    // 저장된 버퍼값으로 기존 일정들의 동선 시간표 일괄 재계산
-    if (window.hqStore && window.hqStore.getSchedules) {
-      const schedules = window.hqStore.getSchedules();
-      let updated = false;
-      const _d = new Date(); const todayKey = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`;
-      for (const sch of schedules) {
-        if (String(sch.date || '') < todayKey || (Array.isArray(sch.timeline) && sch.timeline.some(t => t.done || t.moving))) continue;
-        if (sch.shop && sch.shop.needed) {
-          sch.shop.durationMin = Number(shopVal) || 90;
-        }
-        if (window.hqStore.generateSmartTimelineAsync) {
-          sch.timeline = await window.hqStore.generateSmartTimelineAsync(sch);
-        } else if (window.hqStore.generateAutoTimeline) {
-          sch.timeline = window.hqStore.generateAutoTimeline(sch);
-        }
-        updated = true;
+    // 저장된 기본값으로 오늘 이후 일정의 동선을 '그날 교통 예측'으로 다시 계산 (12-10 고침)
+    //  - 예전: 한 건씩 오래 계산하는 동안 화면에 아무 표시가 없었고(휴대폰에서 '반응 없음'),
+    //    다 끝나도 이 기기에만 저장돼 서버엔 안 올라갔고, 일정마다 다르게 넣은 메이크업 시간을 기본값으로 덮어씀
+    //  - 지금: 버튼에 진행 상황, 3건씩 함께 계산, 일정마다 서버에 저장, 메이크업 시간은 비어 있을 때만 기본값
+    const btn = document.querySelector('button[onclick="Admin.saveAdminSettings()"]');
+    const label = btn ? btn.textContent : '';
+    let done = 0, failed = 0, total = 0;
+    try {
+      if (window.hqStore && window.hqStore.getSchedules) {
+        const _d = new Date(); const todayKey = `${_d.getFullYear()}-${String(_d.getMonth() + 1).padStart(2, '0')}-${String(_d.getDate()).padStart(2, '0')}`;
+        const list = window.hqStore.getSchedules().filter(sch => String(sch.date || '') >= todayKey
+          && !['취소', 'cancelled', '완료', 'completed'].includes(sch.status)
+          && !(Array.isArray(sch.timeline) && sch.timeline.some(t => t.done || t.moving)));
+        total = list.length;
+        if (btn) { btn.disabled = true; btn.textContent = `동선 다시 계산 중 0/${total}`; }
+        const one = async (sch0) => {
+          const sch = JSON.parse(JSON.stringify(sch0));
+          if (sch.shop && sch.shop.needed && !Number(sch.shop.durationMin)) sch.shop.durationMin = Number(shopVal) || 90;
+          try {
+            const tl = window.hqStore.buildTimelineCapped ? await window.hqStore.buildTimelineCapped(sch, 25000)
+              : await window.hqStore.generateSmartTimelineAsync(sch);
+            await window.hqStore.updateSchedule(sch.id, { timeline: tl, shop: sch.shop });
+          } catch (e) { failed++; console.warn('동선 다시 계산 실패:', sch.title, e); }
+          done++;
+          if (btn) btn.textContent = `동선 다시 계산 중 ${done}/${total}`;
+        };
+        const queue = list.slice();
+        await Promise.all([0, 1, 2].map(async () => { while (queue.length) await one(queue.shift()); }));
       }
-      if (updated) {
-        window.hqStore.saveSchedules(schedules);
-      }
+    } finally {
+      if (btn) { btn.disabled = false; btn.textContent = label; }
     }
-
-    alert('✅ 환경 설정이 성공적으로 저장 및 적용됐어요!');
+    const msg = total ? `저장했어요. 오늘 이후 일정 ${total - failed}건의 동선을 그날 교통 예측으로 다시 계산했어요${failed ? ` (${failed}건 실패)` : ''}.` : '저장했어요.';
+    alert(msg);
     this.closeAdminSettingsModal();
     window.location.reload();
   },
@@ -3494,7 +3505,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (el.formShopNeeded) el.formShopNeeded.checked = false;
       if (el.shopFields) el.shopFields.style.display = 'none';
-      if (el.formShopDuration) el.formShopDuration.value = Number(localStorage.getItem('bp_buffer_shop') || 120);
+      if (el.formShopDuration) el.formShopDuration.value = Number(localStorage.getItem('bp_buffer_shop') || 90);
       
       if (el.formLocationAddress) el.formLocationAddress.value = '';
       if (el.formLocationLat) el.formLocationLat.value = '';

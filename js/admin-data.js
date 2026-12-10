@@ -715,7 +715,7 @@ function getInitialMockSchedules() {
     const targetArriveMinutes = startMinutes - waitBuffer;
 
     if (schedule.shop && schedule.shop.needed) {
-      const defaultShopMin = Number(localStorage.getItem('bp_buffer_shop') || 120);
+      const defaultShopMin = Number(localStorage.getItem('bp_buffer_shop') || 90);
       const shopDuration = Number(schedule.shop.durationMin) || defaultShopMin;
       const travelShopToMain = 20;
       const restShopToMain = restStopMin(travelShopToMain);
@@ -2416,7 +2416,7 @@ class HQDataStore {
     if (schedule.shop && schedule.shop.needed) {
       const shopName = schedule.shop.name || '헤메샵';
       const shopAddress = schedule.shop.address || shopName;
-      const defaultShopMin = Number(localStorage.getItem('bp_buffer_shop') || 120);
+      const defaultShopMin = Number(localStorage.getItem('bp_buffer_shop') || 90);
       const shopDuration = Number(schedule.shop.durationMin) || defaultShopMin;
 
       // 1. [헤메샵 ➡️ 메인 현장] 해당 날짜/시간대 이동 소요시간 정밀 예측
@@ -2515,7 +2515,7 @@ class HQDataStore {
     const targetArriveMinutes = startMinutes - waitBuffer;
 
     if (schedule.shop && schedule.shop.needed) {
-      const defaultShopMin = Number(localStorage.getItem('bp_buffer_shop') || 120);
+      const defaultShopMin = Number(localStorage.getItem('bp_buffer_shop') || 90);
       const shopDuration = Number(schedule.shop.durationMin) || defaultShopMin;
       const shopText = `${schedule.shop.address || ''} ${schedule.shop.name || ''}`;
       const travelShopToMain = roughTravelMin(shopText, `${schedule.locationAddress || ''} ${schedule.location || ''}`, 20).minutes;

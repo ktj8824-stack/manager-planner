@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
     const R = {};
     const t1 = window.hqStore.generateAutoTimeline({ title: '자정 생방송', date: '2026-11-27', startTime: '00:30', endTime: '02:00', location: 'KBS 신관' });
     R.depart0030 = t1[0].time; R.offs0030 = t1.map(s => s.dayOffset).join(',');
-    const t2 = window.hqStore.generateAutoTimeline({ title: '새벽 공항 출국', date: '2026-11-27', startTime: '01:00', endTime: '03:00', location: '인천공항 T2', shop: { needed: true, name: '정샘물' } });
+    const t2 = window.hqStore.generateAutoTimeline({ title: '새벽 공항 출국', date: '2026-11-27', startTime: '01:00', endTime: '03:00', location: '인천공항 T2', shop: { needed: true, name: '정샘물', durationMin: 120 } });
     R.raw = t2.map(s => s.time + '(' + s.dayOffset + ')').join(' ');
     // 옛 자료(dayOffset 없음)도 추론
     R.inferred = State.stepDayOffsets(t2.map(({ dayOffset, ...x }) => x), '01:00').join(',');
