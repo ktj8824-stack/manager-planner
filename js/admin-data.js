@@ -152,12 +152,24 @@ function samePlace(a, b) { const x = placeKeyOf(a), y = placeKeyOf(b); return !!
 window.samePlace = samePlace;
 
 // 일정 끝 단계 — 일정 종류에 맞는 문구 (예전엔 모든 일정이 '협찬 의상 수거…') — 12-09
-function wrapStepFor(schedule) {
+function wrapStepFor(schedule, all) {
   const t = `${schedule.title || ''} ${schedule.location || ''}`;
   const cat = String(schedule.category || '');
   if (/출국/.test(t)) return { label: '[현장 철수] 출국 배웅 후 복귀', desc: '수속·출국 확인 후 사옥/숙소로 복귀' };
   if (/입국|귀국|마중/.test(t)) return { label: '[현장 철수] 아티스트 픽업 후 이동', desc: '입국장에서 만나 숙소로 이동' };
   if (/국내선|탑승/.test(t)) return { label: '[현장 철수] 탑승 완료', desc: '도착 공항에서 다음 일정으로 이동' };
+  // 같은 아티스트가 그날 뒤에 일정이 더 있으면 '복귀'가 아니라 다음 일정 준비 (12-10: 리허설 → 공연, 공연 → 호텔)
+  const aid = schedule.artistId;
+  const next = (aid && aid !== 'ALL' && Array.isArray(all)) ? all.filter(o => o && o.id !== schedule.id && o.date === schedule.date && o.artistId === aid
+    && !['취소', 'cancelled'].includes(o.status) && String(o.startTime || '') > String(schedule.startTime || ''))
+    .sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)))[0] : null;
+  if (next) {
+    const nt = String(next.startTime || '').slice(0, 5);
+    const nn = String(next.title || '').slice(0, 24);
+    const same = samePlace(`${schedule.locationAddress || ''} ${schedule.location || ''}`, `${next.locationAddress || ''} ${next.location || ''}`);
+    return same ? { label: '[현장 철수] 같은 장소에서 다음 일정 대기', desc: `다음: ${nt} ${nn}` }
+      : { label: '[현장 철수] 다음 일정으로 이동 준비', desc: `다음: ${nt} ${nn} · 의상·준비물 챙기기` };
+  }
   if (/체크인|귀경|숙소 도착/.test(t)) return { label: '[현장 철수] 숙소 도착 · 휴식', desc: '다음 일정 전까지 휴식' };
   if ((cat === 'meeting' && !/팬미팅/.test(t)) || /회의|(^|[^팬])미팅|송년회/.test(t)) return { label: '[현장 철수] 일정 종료', desc: '종료 후 다음 일정 또는 복귀' };
   return { label: '[현장 철수] 일정 종료 및 복귀 이동', desc: '협찬 의상 수거, 준비물 점검 후 숙소/사옥 복귀' };
@@ -768,8 +780,8 @@ function getInitialMockSchedules() {
     if (schedule.endTime) {
       timeline.push({
         time: schedule.endTime, dayOffset: (String(schedule.endTime) < String(schedule.startTime) ? 1 : 0),
-        label: wrapStepFor(schedule).label,
-        desc: wrapStepFor(schedule).desc,
+        label: wrapStepFor(schedule, (this && typeof this.getSchedules === 'function') ? this.getSchedules() : []).label,
+        desc: wrapStepFor(schedule, (this && typeof this.getSchedules === 'function') ? this.getSchedules() : []).desc,
         done: false
       });
     }
@@ -2486,8 +2498,8 @@ class HQDataStore {
     if (schedule.endTime) {
       timeline.push({
         time: schedule.endTime, dayOffset: (String(schedule.endTime) < String(schedule.startTime) ? 1 : 0),
-        label: wrapStepFor(schedule).label,
-        desc: wrapStepFor(schedule).desc,
+        label: wrapStepFor(schedule, (this && typeof this.getSchedules === 'function') ? this.getSchedules() : []).label,
+        desc: wrapStepFor(schedule, (this && typeof this.getSchedules === 'function') ? this.getSchedules() : []).desc,
         done: false
       });
     }
@@ -2573,8 +2585,8 @@ class HQDataStore {
     if (schedule.endTime) {
       timeline.push({
         time: schedule.endTime, dayOffset: (String(schedule.endTime) < String(schedule.startTime) ? 1 : 0),
-        label: wrapStepFor(schedule).label,
-        desc: wrapStepFor(schedule).desc,
+        label: wrapStepFor(schedule, (this && typeof this.getSchedules === 'function') ? this.getSchedules() : []).label,
+        desc: wrapStepFor(schedule, (this && typeof this.getSchedules === 'function') ? this.getSchedules() : []).desc,
         done: false
       });
     }

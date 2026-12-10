@@ -25,7 +25,7 @@ const BASE = process.argv[2];
     const out = {};
     for (const s of all) out[s.id] = st.generateAutoTimeline(s);
     return {
-      con: lab(out.r2), conWrap: out.r2.at(-1).label,
+      con: lab(out.r2), conWrap: out.r2.at(-1).label, rehWrap: out.r1.at(-1).label, flyWrap2: out.f1.at(-1).label,
       jeju: lab(out.f2), flyWrap: out.f1.at(-1).label,
       meet: lab(out.m1), meetWrap: out.m1.at(-1).label,
       pm: lab(out.p1), fanWrap: st.generateAutoTimeline({ ...pm, id: 'x9', title: 'LUNAS 크리스마스 팬미팅', category: 'fansign' }).at(-1).label,
