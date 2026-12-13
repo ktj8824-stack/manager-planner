@@ -134,6 +134,63 @@ const Home = {
       this.centerSelectedDate();
     }, 80);
     this._fabAutoHide();
+    this._bindWeekSwipe();
+  },
+
+  /** 12-06: 날짜 줄을 손가락으로 옆으로 밀면 민 만큼 날짜가 하루씩 따라 움직임 (빠르게 튕기면 더 멀리). 고른 날짜는 그대로, 누르면 그 날로 */
+  _bindWeekSwipe() {
+    const g = U.$('#mini-cal-grid');
+    if (!g || g.dataset.swipe) return;
+    g.dataset.swipe = '1';
+    g.style.touchAction = 'pan-y';   // 위아래 스크롤은 그대로, 옆으로만 가로챔
+    const BUF = Home._WK_BUF;
+    let x0 = null, y0 = 0, dx = 0, horiz = null, pts = [], busy = false;
+    const track = () => g.querySelector('.wk-track');
+    const step = () => (g.clientWidth + 4) / 7;          // 한 칸 너비 + 사이 간격
+    const base = () => -BUF * step();
+    const put = (px, ms) => { const t = track(); if (!t) return; t.style.transition = ms ? `transform ${ms}ms cubic-bezier(.2,.7,.3,1)` : 'none'; t.style.transform = `translateX(${px}px)`; };
+    g.addEventListener('pointerdown', (e) => {
+      if (busy || (e.pointerType === 'mouse' && e.button !== 0)) return;
+      x0 = e.clientX; y0 = e.clientY; dx = 0; horiz = null; pts = [[e.timeStamp, e.clientX]];
+    });
+    g.addEventListener('pointermove', (e) => {
+      if (x0 === null) return;
+      dx = e.clientX - x0; const dy = e.clientY - y0;
+      if (horiz === null && (Math.abs(dx) > 8 || Math.abs(dy) > 8)) {
+        horiz = Math.abs(dx) > Math.abs(dy);
+        if (horiz) { try { g.setPointerCapture(e.pointerId); } catch (_) {} }
+      }
+      if (!horiz) return;
+      pts.push([e.timeStamp, e.clientX]); if (pts.length > 6) pts.shift();
+      const lim = BUF * step();
+      put(base() + Math.max(-lim, Math.min(lim, dx)), 0);   // 손가락과 1:1로 따라감
+    });
+    const end = (e) => {
+      if (x0 === null) return;
+      x0 = null;
+      if (!horiz) return;
+      g._swiped = true; setTimeout(() => { g._swiped = false; }, 350);   // 손을 뗄 때 날짜가 눌리지 않게
+      // 손을 뗄 때 속도만큼 조금 더 굴러감
+      let v = 0;
+      const p0 = pts[0], p1 = pts[pts.length - 1];
+      if (p0 && p1 && p1[0] - p0[0] > 0 && e && e.timeStamp - p1[0] < 100) v = (p1[1] - p0[1]) / (p1[0] - p0[0]);   // px/ms
+      const st = step();
+      let n = Math.round(-(dx + v * 180) / st);
+      n = Math.max(-BUF, Math.min(BUF, n));
+      if (n === 0) { put(base(), 180); return; }
+      busy = true;
+      put(base() - n * st, 220);
+      setTimeout(() => {
+        const s0 = new Date(this._wkStartDate());
+        s0.setDate(s0.getDate() + n);
+        this._wkStart = s0; this._wkFree = true;
+        this.updateLeftCal();          // 새 위치로 다시 그리고 가운데로 되돌림
+        busy = false;
+      }, 230);
+    };
+    g.addEventListener('pointerup', end);
+    g.addEventListener('pointercancel', () => { if (x0 !== null) { x0 = null; if (horiz) put(base(), 180); } });
+    g.addEventListener('click', (e) => { if (g._swiped) { e.stopPropagation(); e.preventDefault(); } }, true);
   },
 
   // 타임라인 영역(오른쪽 칸)만 스크롤한다. scrollIntoView는 앱 전체 틀까지 밀어서 화면이 잘리는 문제가 있었음
@@ -164,14 +221,26 @@ const Home = {
     centerSelectedDate() { },   // 주간 한 줄이라 스크롤할 것이 없음
 
   // 이번 주(일~토) 7칸 — 본사 웹·달력과 같은 순서. 일정 있는 날은 점, 오늘은 테두리, 고른 날은 남색
+  _WK_BUF: 14,   // 화면 밖 양옆에 미리 그려 두는 날 수 (밀 때 바로 보이게)
+  // 보이는 7칸의 첫날. 손으로 밀면 하루 단위로 바뀌고, 날짜를 고르거나 화살표·오늘을 누르면 그 주(일~토)로 맞춤
+  _wkStartDate() {
+    const sel = this.selectedDate;
+    const sun = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate()); sun.setDate(sun.getDate() - sun.getDay());
+    if (!this._wkStart) return sun;
+    const s = this._wkStart, e = new Date(s); e.setDate(s.getDate() + 6);
+    const d0 = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate());
+    return (this._wkFree || (d0 >= s && d0 <= e)) ? s : sun;
+  },
   renderMiniCal() {
     const sel = this.selectedDate;
-    const start = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate());
-    start.setDate(start.getDate() - start.getDay());
+    const BUF = this._WK_BUF;
+    const start = new Date(this._wkStartDate());
+    this._wkStart = new Date(start);
+    start.setDate(start.getDate() - BUF);
     const today = new Date();
     const same = (a, b) => a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
     let html = '';
-    for (let i = 0; i < 7; i++) {
+    for (let i = 0; i < 7 + BUF * 2; i++) {
       const c = new Date(start); c.setDate(start.getDate() + i);
       const y = c.getFullYear(), m = c.getMonth(), d = c.getDate();
       const isSel = same(c, sel), isToday = same(c, today);
@@ -186,7 +255,7 @@ const Home = {
       html += `<button type="button" class="${cls}" onclick="Home.selectDate(${y},${m},${d})" aria-pressed="${isSel}" aria-label="${m + 1}월 ${d}일 ${U.DAYS[c.getDay()]}요일${has ? ' 일정 있음' : ''}">
         <span class="wk-w">${U.DAYS[c.getDay()]}</span><span class="wk-n">${d}</span><span class="wk-dot${has ? ' on' : ''}"></span></button>`;
     }
-    return html;
+    return `<div class="wk-track">${html}</div>`;
   },
 
   // 오늘 일정이 없을 때 내일 기상·출발 시각을 미리 보여 준다
@@ -234,6 +303,7 @@ const Home = {
   
   selectDate(y, m, d) {
     this.selectedDate = new Date(y, m, d);
+    this._wkFree = false;   // 고른 날이 보이는 칸 밖이면 그 주로 맞춤
     this.calYear = y;
     this.calMonth = m;
     this.updateLeftCal();
@@ -243,8 +313,13 @@ const Home = {
   updateLeftCal() {
     const title = U.$('#mini-cal-title');
     const grid = U.$('#mini-cal-grid');
-    if(title) title.textContent = `${this.selectedDate.getFullYear()}년 ${this.selectedDate.getMonth() + 1}월`;
     if(grid) grid.innerHTML = this.renderMiniCal();
+    // 제목: 고른 날이 보이면 그 달, 밀어서 다른 주를 보고 있으면 보이는 줄 가운데 날의 달
+    const s = this._wkStart, sel = this.selectedDate;
+    let t = sel;
+    if (s) { const e = new Date(s); e.setDate(s.getDate() + 6); const d0 = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate());
+      if (d0 < s || d0 > e) { t = new Date(s); t.setDate(s.getDate() + 3); } }
+    if(title) title.textContent = `${t.getFullYear()}년 ${t.getMonth() + 1}월`;
   },
   
   updateRightTimeline() {
@@ -724,7 +799,8 @@ const Home = {
         else if (tt.includes('복귀') || tt.includes('철수')) dest = nowEv.departureAddress || nowEv.departurePlace || '';
         else dest = nowEv.locationAddress || nowEv.location || '';
         if (/^\[(대기|식사|기상)/.test(tt) || nowEv.stepCategory === 'rest') dest = '';   // 기상·대기 단계는 길안내 없음
-        const isDrive = nowEv.stepCategory !== 'rest' && !/^\[(대기|식사|기상)/.test(tt) && (tt.includes('출발') || tt.includes('이동') || tt.includes('픽업') || tt.includes('철수') || nowEv.moving === true);
+        const nowWrapNoDrive = tt.includes('철수') && (/같은 장소|숙소 도착|탑승 완료|다음 일정으로/.test(tt) || (typeof samePlace === 'function' && samePlace(`${nowEv.departureAddress || ''} ${nowEv.departurePlace || ''}`, `${nowEv.locationAddress || ''} ${nowEv.location || ''}`)));
+        const isDrive = !nowWrapNoDrive && nowEv.stepCategory !== 'rest' && !/^\[(대기|식사|기상)/.test(tt) && (tt.includes('출발') || tt.includes('이동') || tt.includes('픽업') || tt.includes('철수') || nowEv.moving === true);
         const canAct = nowEv.isHQ && nowEv.hqScheduleId;
         // 12/05 (12/04 점검 R25): 이동 카드에 탈 차와 번호판 — 본사가 차를 바꿔도 주차장에서 바로 찾게
         let vehLine = '';
@@ -866,7 +942,10 @@ const Home = {
       // 운전/이동 단계 여부 판별 (체류/스타일링/메인 행사 단계에서는 네비 버튼 숨김)
       const titleText = (ev.title || '');
       const isStayStep = ev.stepCategory === 'rest' || /^\[(대기|식사|기상)/.test(titleText) || titleText.includes('도착 및 스타일링') || titleText.includes('스타일링') || titleText.includes('[메인 일정]') || titleText.includes('녹음') || titleText.includes('레슨');
-      const isDriveStep = !isStayStep && (titleText.includes('출발') || titleText.includes('이동') || titleText.includes('픽업') || titleText.includes('철수') || ev.moving === true);
+      // 끝 단계인데 운전할 일이 없는 경우(같은 장소 대기·숙소 도착·탑승 완료·다음 일정 준비, 출발지가 곧 현장)는 길안내 버튼 없음 (12-14)
+      const wrapNoDrive = titleText.includes('철수') && (/같은 장소|숙소 도착|탑승 완료|다음 일정으로/.test(titleText)
+        || (typeof samePlace === 'function' && samePlace(`${ev.departureAddress || ''} ${ev.departurePlace || ''}`, `${ev.locationAddress || ''} ${ev.location || ''}`)));
+      const isDriveStep = !isStayStep && !wrapNoDrive && (titleText.includes('출발') || titleText.includes('이동') || titleText.includes('픽업') || titleText.includes('철수') || ev.moving === true);
 
       // 목적지 추정 (길안내용)
       let destinationTarget = '';
@@ -950,11 +1029,12 @@ const Home = {
           cleanDesc = cleanDesc.replace(/담당:\s*[^()]+\s*\(/g, '(').replace(/배차:\s*[^()]+\s*\(/g, '(').trim();
           const travelMatch = cleanDesc.match(/이동\s*약\s*(\d+)분/);
           const bufferMatch = cleanDesc.match(/버퍼\s*(\d+)분/);
+          const restMatch = cleanDesc.match(/휴게소\s*(\d+)분/);
           if (travelMatch) {
             const tMin = parseInt(travelMatch[1], 10) || 0;
             const bMin = bufferMatch ? parseInt(bufferMatch[1], 10) : 0;
             const basis = (cleanDesc.match(/·\s*([^·]+?)\)\s*$/) || [])[1];
-            cleanDesc = `이동 약 ${tMin}분${bMin > 0 ? ` + 버퍼 ${bMin}분` : ''}${basis ? ' · ' + basis.trim() : ''}`;
+            cleanDesc = `이동 약 ${typeof fmtMinKo === 'function' ? fmtMinKo(tMin) : tMin + '분'}${bMin > 0 ? ` + 버퍼 ${bMin}분` : ''}${restMatch ? ` + 휴게소 ${restMatch[1]}분` : ''}${basis ? ' · ' + basis.trim().replace(/^.*도착 기준 교통 예측$/, '그날 교통 예측') : ''}`;
           }
         }
         descLine = cleanDesc;
@@ -1984,7 +2064,7 @@ const Home = {
     // 앞 일정 끝 + 이동 시간이 도착 목표보다 늦으면 저장 전에 물어봄
     if (chained) {
       const late = await this._chainLate(chainPrev, schData);
-      if (late && !(await Ask.confirm(`앞 일정이 ${chainPrev.endTime}에 끝나 ${late.arrive}쯤 도착해요.\n(도착 목표 ${late.target} · 이동 약 ${late.travel}분)\n그대로 저장할까요?`, { okLabel: '저장' }))) return;
+      if (late && !(await Ask.confirm(`앞 일정이 ${chainPrev.endTime}에 끝나 ${late.arrive}쯤 도착해요.\n(도착 목표 ${late.target} · 이동 약 ${typeof fmtMinKo === 'function' ? fmtMinKo(late.travel) : late.travel + '분'})\n그대로 저장할까요?`, { okLabel: '저장' }))) return;
     }
 
     const btn = g('m-sch-submit');

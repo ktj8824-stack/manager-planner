@@ -534,6 +534,7 @@ const State = {
       });
 
       let previousEndTimeStr = null;
+      let previousSched = null;
 
       hqScheds.forEach((hs, hqIdx) => {
         // 일정 사이의 빈틈(Gap) 계산 및 삽입
@@ -557,6 +558,10 @@ const State = {
             } else if (gapMins >= 60) {
               gapLabel = `[대기/이동] 이동 및 대기 (${gapText})`;
             }
+            // 앞 일정과 같은 장소면 '이동'이 아니라 대기 (12-09: 벡스코 리허설 → 벡스코 공연)
+            const sameSpot = previousSched && typeof samePlace === 'function'
+              && samePlace(`${previousSched.locationAddress || ''} ${previousSched.location || ''}`, `${hs.locationAddress || ''} ${hs.location || ''}`);
+            if (sameSpot) gapLabel = gapMins >= 120 ? `[식사/정비] 같은 장소에서 식사·대기 (${gapText})` : `[대기/휴식] 같은 장소에서 대기 (${gapText})`;
 
             events.push({
               id: `gap_${hqIdx}`,
@@ -667,6 +672,7 @@ const State = {
           // Update previous end time for next iteration
           const lastEvent = activeTimeline[activeTimeline.length - 1];
           previousEndTimeStr = lastEvent.time;
+          previousSched = hs;
         } else {
           // 타임라인이 아직 없을 경우 기본 일정으로 추가
           events.push({
@@ -688,6 +694,7 @@ const State = {
             isAuto: true
           });
           previousEndTimeStr = hs.endTime || hs.startTime;
+          previousSched = hs;
         }
       });
     }

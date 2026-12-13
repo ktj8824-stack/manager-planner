@@ -183,8 +183,33 @@ const AutoNav = {
     else manual();
   },
 
+  // ── 안드로이드 앱: 폰이 차 연결을 직접 알아챔 (루틴 필요 없음 · 12-08) ──
+  //   폰에 오늘·내일 출발 단계를 넘겨 둠. 알림을 누르면 roadplanner://next 로 앱이 열려 지금처럼 길안내
+  carLegs(now = new Date()) {
+    if (!this._loggedIn() || !this._can('autonav')) return [];
+    const steps = this._myDriveSteps().filter(s => !s.wake);
+    const t = now.getTime(), out = [];
+    steps.forEach((s, i) => {
+      const next = steps[i + 1];
+      const until = Math.min(next ? next.at : Infinity, s.at + 3 * 3600e3);
+      if (until <= t) return;
+      const raw = String(s.ev.title || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
+      const name = raw.replace(/^\[[^\]]+\]\s*/, '') || '일정';
+      const ev = s.ev;
+      let place = '';
+      if (raw.includes('숙소 픽업') || raw.includes('픽업 및 출발')) place = ev.shopName || ev.shopAddress || ev.location || ev.locationAddress || '';
+      else if (raw.includes('복귀') || raw.includes('철수')) place = ev.departurePlace || ev.departureAddress || '';
+      else place = ev.location || ev.locationAddress || '';
+      place = String(place || name).trim().slice(0, 40);
+      const go = 'roadplanner://next';
+      out.push({ id: s.id, dep: s.at, until, due: 0, title: name.slice(0, 40), place, tmap: go, kakao: go, web: go });
+    });
+    return out;
+  },
+
   // 내 정보 > 설정 안내
   openGuide() {
+    if (window.CarAuto && CarAuto.isAndroidApp()) return CarAuto.sheet(false);   // 안드로이드 앱: 설정 없이 스위치 하나
     const isAndroid = /Android/i.test(navigator.userAgent);
     const pref = localStorage.getItem('bp_preferred_navi') || 'choice';
     const opt = (v, label) => `<button type="button" class="setting-opt-btn${pref === v ? ' active' : ''}" onclick="Profile.setNavi('${v}', this)">${label}</button>`;
@@ -226,6 +251,10 @@ const AutoNav = {
 
   // 오늘 화면 홍보 줄: 한 번도 자동 실행된 적 없고, ✕ 안 눌렀을 때만
   promoHtml() {
+    if (window.CarAuto && CarAuto.isAndroidApp()) {   // 안드로이드 앱: 홍보 줄 대신 켬/끔 스위치 줄 (매니저만)
+      const role = localStorage.getItem('bp_user_role');
+      return role === 'ceo' || role === 'hq_admin' ? '' : CarAuto.rowHtml();
+    }
     try {
       if (localStorage.getItem('rp_autonav_used') || localStorage.getItem('rp_autonav_promo_off')) return '';
       const role = localStorage.getItem('bp_user_role');
@@ -334,6 +363,7 @@ const AutoNav = {
     if (sig === this._nativeSig) return;
     this._nativeSig = sig;
     try { if (h) h.postMessage({ type: 'reminders', items }); } catch (e) { }
+    if (window.CarAuto && a) CarAuto.push();   // 차에 타면 자동 길안내 구간도 함께 (바뀔 때만)
     try { if (a && a.setReminders) a.setReminders(JSON.stringify(items)); } catch (e) { }
   },
 
@@ -568,3 +598,8 @@ const WorkEnd = {
   },
 };
 window.WorkEnd = WorkEnd;
+if (window.CarAuto) CarAuto.setup({ name: '로드플래너', key: 'rp', bridge: () => window.RoadPlannerAndroid, legs: now => AutoNav.carLegs(now),
+  goLabel: '길안내 시작', kakaoLabel: '카카오내비',
+  pref: () => { const v = localStorage.getItem('bp_preferred_navi') || 'choice'; return v === 'kakao' ? 'kakaomap' : v; },
+  setPref: v => { try { localStorage.setItem('bp_preferred_navi', v === 'kakaomap' ? 'kakao' : v); } catch (e) { } },
+  toast: m => (typeof U !== 'undefined' && U.toast ? U.toast(m) : null) });
