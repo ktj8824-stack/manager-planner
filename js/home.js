@@ -799,7 +799,8 @@ const Home = {
         else if (tt.includes('복귀') || tt.includes('철수')) dest = nowEv.departureAddress || nowEv.departurePlace || '';
         else dest = nowEv.locationAddress || nowEv.location || '';
         if (/^\[(대기|식사|기상)/.test(tt) || nowEv.stepCategory === 'rest') dest = '';   // 기상·대기 단계는 길안내 없음
-        const isDrive = nowEv.stepCategory !== 'rest' && !/^\[(대기|식사|기상)/.test(tt) && (tt.includes('출발') || tt.includes('이동') || tt.includes('픽업') || tt.includes('철수') || nowEv.moving === true);
+        const nowWrapNoDrive = tt.includes('철수') && (/같은 장소|숙소 도착|탑승 완료|다음 일정으로/.test(tt) || (typeof samePlace === 'function' && samePlace(`${nowEv.departureAddress || ''} ${nowEv.departurePlace || ''}`, `${nowEv.locationAddress || ''} ${nowEv.location || ''}`)));
+        const isDrive = !nowWrapNoDrive && nowEv.stepCategory !== 'rest' && !/^\[(대기|식사|기상)/.test(tt) && (tt.includes('출발') || tt.includes('이동') || tt.includes('픽업') || tt.includes('철수') || nowEv.moving === true);
         const canAct = nowEv.isHQ && nowEv.hqScheduleId;
         // 12/05 (12/04 점검 R25): 이동 카드에 탈 차와 번호판 — 본사가 차를 바꿔도 주차장에서 바로 찾게
         let vehLine = '';
@@ -941,7 +942,10 @@ const Home = {
       // 운전/이동 단계 여부 판별 (체류/스타일링/메인 행사 단계에서는 네비 버튼 숨김)
       const titleText = (ev.title || '');
       const isStayStep = ev.stepCategory === 'rest' || /^\[(대기|식사|기상)/.test(titleText) || titleText.includes('도착 및 스타일링') || titleText.includes('스타일링') || titleText.includes('[메인 일정]') || titleText.includes('녹음') || titleText.includes('레슨');
-      const isDriveStep = !isStayStep && (titleText.includes('출발') || titleText.includes('이동') || titleText.includes('픽업') || titleText.includes('철수') || ev.moving === true);
+      // 끝 단계인데 운전할 일이 없는 경우(같은 장소 대기·숙소 도착·탑승 완료·다음 일정 준비, 출발지가 곧 현장)는 길안내 버튼 없음 (12-14)
+      const wrapNoDrive = titleText.includes('철수') && (/같은 장소|숙소 도착|탑승 완료|다음 일정으로/.test(titleText)
+        || (typeof samePlace === 'function' && samePlace(`${ev.departureAddress || ''} ${ev.departurePlace || ''}`, `${ev.locationAddress || ''} ${ev.location || ''}`)));
+      const isDriveStep = !isStayStep && !wrapNoDrive && (titleText.includes('출발') || titleText.includes('이동') || titleText.includes('픽업') || titleText.includes('철수') || ev.moving === true);
 
       // 목적지 추정 (길안내용)
       let destinationTarget = '';
