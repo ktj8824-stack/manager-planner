@@ -755,13 +755,22 @@ const Home = {
     let nowShown = null;   // 지금 할 일 카드에 크게 나온 단계 — 아래 목록에서는 빼서 겹치지 않게
     let prepShown = null;  // 출발 카드가 위로 올라와 한 줄로 접힌 [기상·준비]
     try {
-      const pending = uniqueEvents.filter(e => !e.done && e.stepCategory !== 'rest');
+      // 12-14 실사용 점검: 뒤 단계를 이미 '완료'했으면, 그 앞에서 안 누른 단계(새벽 기상·출발 등)는 '지금 할 일'로 되돌아오지 않음
+      //   (사전녹화 끝나고 '완료'를 누른 매니저에게 06:08 출발 '3시간 지남' + 지금 있는 방송국 길안내가 다시 뜨던 문제. 아래 목록엔 그대로 남음)
+      //   시각이 이미 지난 단계만 넘기고, 넘기면 남는 단계가 없으면 예전처럼 안 누른 단계를 보여 줌
       // [기상·준비]는 안 눌러도, 다음 단계 시간이 되면 자동으로 넘어감 (하루 종일 'N시간 지남'으로 남지 않게)
       const evAt = (e) => {
         const mm = /^(\d{1,2}):(\d{2})/.exec(String((e && e.time) || '')); if (!mm) return NaN;
         const b = new Date(this.selectedDate); b.setHours(+mm[1], +mm[2], 0, 0); b.setDate(b.getDate() + (e.dayOffset || 0));
         return b.getTime();
       };
+      const ordered = uniqueEvents.filter(e => e.stepCategory !== 'rest' && !e.forNextDay);
+      let lastDoneIdx = -1;
+      ordered.forEach((e, i) => { if (e.done) lastDoneIdx = i; });
+      const pendingAll = uniqueEvents.filter(e => !e.done && e.stepCategory !== 'rest');
+      const pendingAfterDone = pendingAll.filter(e => e.moving === true || e.forNextDay
+        || ordered.indexOf(e) > lastDoneIdx || !(evAt(e) <= Date.now()));
+      const pending = pendingAfterDone.length ? pendingAfterDone : pendingAll;
       // 11/18: 같은 날 여러 곳 — 버튼을 안 눌러도 다음 단계 시각이 이미 지났으면 그 단계는 넘김
       //        (뒤 일정 단계가 시작됐으면 앞 일정 단계는 넘어가고, 지금 해야 할 단계가 카드에 나옴)
       let first = 0;
