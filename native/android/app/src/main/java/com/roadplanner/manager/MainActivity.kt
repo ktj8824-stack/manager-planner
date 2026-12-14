@@ -51,7 +51,10 @@ class MainActivity : AppCompatActivity() {
         geoCallback = null
     }
 
-    private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val askNotify = registerForActivityResult(ActivityResultContracts.RequestPermission()) { carPermDone() }
+    // 차에 타면 자동 길안내: 연결된 블루투스 기기가 차인지 알아보는 '근처 기기' 권한 (안드로이드 12+)
+    private val askCar = registerForActivityResult(ActivityResultContracts.RequestPermission()) { carPermDone() }
+    private fun carPermDone() { runOnUiThread { if (::web.isInitialized) web.evaluateJavascript("window.CarAuto && CarAuto._permDone && CarAuto._permDone()", null) } }
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -210,6 +213,23 @@ class MainActivity : AppCompatActivity() {
 
     /** 웹(autonav.js)에서 부르는 함수들 */
     inner class Bridge {
+        // ── 차에 타면 자동 길안내 (JM 플래너 공통 · js carauto.js) ──
+        @JavascriptInterface fun setCar(json: String) { CarNav.setCar(this@MainActivity, json) }
+        @JavascriptInterface fun carStatus(): String = CarNav.status(this@MainActivity)
+        @JavascriptInterface fun requestCarPermission() {
+            runOnUiThread {
+                if (android.os.Build.VERSION.SDK_INT >= 31 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, "android.permission.BLUETOOTH_CONNECT") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    askCar.launch("android.permission.BLUETOOTH_CONNECT") else carPermDone()
+            }
+        }
+        @JavascriptInterface fun requestNotifyPermission() {
+            runOnUiThread {
+                if (android.os.Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this@MainActivity, "android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    askNotify.launch("android.permission.POST_NOTIFICATIONS") else carPermDone()
+            }
+        }
+        @JavascriptInterface fun openCarSettings(which: String) { runOnUiThread { CarNav.openSettings(this@MainActivity, which) } }
+
         @JavascriptInterface
         fun setReminders(json: String) {
             Reminders.replaceAll(this@MainActivity, json)
