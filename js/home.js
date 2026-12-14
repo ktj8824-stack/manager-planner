@@ -755,13 +755,22 @@ const Home = {
     let nowShown = null;   // 지금 할 일 카드에 크게 나온 단계 — 아래 목록에서는 빼서 겹치지 않게
     let prepShown = null;  // 출발 카드가 위로 올라와 한 줄로 접힌 [기상·준비]
     try {
-      const pending = uniqueEvents.filter(e => !e.done && e.stepCategory !== 'rest');
+      // 12-14 실사용 점검: 뒤 단계를 이미 '완료'했으면, 그 앞에서 안 누른 단계(새벽 기상·출발 등)는 '지금 할 일'로 되돌아오지 않음
+      //   (사전녹화 끝나고 '완료'를 누른 매니저에게 06:08 출발 '3시간 지남' + 지금 있는 방송국 길안내가 다시 뜨던 문제. 아래 목록엔 그대로 남음)
+      //   시각이 이미 지난 단계만 넘기고, 넘기면 남는 단계가 없으면 예전처럼 안 누른 단계를 보여 줌
       // [기상·준비]는 안 눌러도, 다음 단계 시간이 되면 자동으로 넘어감 (하루 종일 'N시간 지남'으로 남지 않게)
       const evAt = (e) => {
         const mm = /^(\d{1,2}):(\d{2})/.exec(String((e && e.time) || '')); if (!mm) return NaN;
         const b = new Date(this.selectedDate); b.setHours(+mm[1], +mm[2], 0, 0); b.setDate(b.getDate() + (e.dayOffset || 0));
         return b.getTime();
       };
+      const ordered = uniqueEvents.filter(e => e.stepCategory !== 'rest' && !e.forNextDay);
+      let lastDoneIdx = -1;
+      ordered.forEach((e, i) => { if (e.done) lastDoneIdx = i; });
+      const pendingAll = uniqueEvents.filter(e => !e.done && e.stepCategory !== 'rest');
+      const pendingAfterDone = pendingAll.filter(e => e.moving === true || e.forNextDay
+        || ordered.indexOf(e) > lastDoneIdx || !(evAt(e) <= Date.now()));
+      const pending = pendingAfterDone.length ? pendingAfterDone : pendingAll;
       // 11/18: 같은 날 여러 곳 — 버튼을 안 눌러도 다음 단계 시각이 이미 지났으면 그 단계는 넘김
       //        (뒤 일정 단계가 시작됐으면 앞 일정 단계는 넘어가고, 지금 해야 할 단계가 카드에 나옴)
       let first = 0;
@@ -831,7 +840,25 @@ const Home = {
             if (lateMin > 1440 || lateMin < 1) lateMin = 0;   // 하루 넘게 지난 기록만 표시 안 함 (오래 지난 앞 단계는 위에서 넘김)
           }
         } catch (e) { lateMin = 0; }
-        const lateTxt = lateMin >= 60 ? `${Math.floor(lateMin / 60)}시간 ${lateMin % 60}분 지남` : `${lateMin}분 지남`;
+        let lateTxt = lateMin >= 60 ? `${Math.floor(lateMin / 60)}시간 ${lateMin % 60}분 지남` : `${lateMin}분 지남`;
+        // 12-14: 끝난 [메인 일정]의 '지남'은 시작이 아니라 끝 시각부터 셈 (16:00에 끝난 리허설이 16:05에 '3시간 5분 지남'으로 나오던 것)
+        try {
+          if (lateMin && tag === '메인 일정' && !nowEv.dayOffset) {
+            const sch0 = window.hqStore?.getSchedules().find(s => s.id === nowEv.hqScheduleId);
+            const em0 = /^(\d{1,2}):(\d{2})/.exec(String((sch0 && sch0.endTime) || ''));
+            const sm0 = /^(\d{1,2}):(\d{2})/.exec(String(nowEv.time || ''));
+            if (em0 && sm0) {
+              const end0 = new Date(this.selectedDate); end0.setHours(+em0[1], +em0[2], 0, 0);
+              if (+em0[1] * 60 + +em0[2] <= +sm0[1] * 60 + +sm0[2]) end0.setDate(end0.getDate() + 1);
+              const after0 = Math.floor((Date.now() - end0.getTime()) / 60000);
+              if (after0 >= 1) {
+                lateMin = after0;
+                const endHm0 = `${String(em0[1]).padStart(2, '0')}:${em0[2]}`;
+                lateTxt = `${endHm0} 끝 · ${after0 >= 60 ? `${Math.floor(after0 / 60)}시간 ${after0 % 60}분` : `${after0}분`} 지남`;
+              }
+            }
+          }
+        } catch (e) { }
         // 11/24: [메인 일정]이 시작~끝 사이면 '지남'이 아니라 '진행 중' + 'HH:MM 끝 · 다음 출발 HH:MM' 한 줄 (끝 시각이 지나면 원래대로 '지남')
         let inProg = null;
         try {
