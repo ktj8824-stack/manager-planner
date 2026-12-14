@@ -840,7 +840,25 @@ const Home = {
             if (lateMin > 1440 || lateMin < 1) lateMin = 0;   // 하루 넘게 지난 기록만 표시 안 함 (오래 지난 앞 단계는 위에서 넘김)
           }
         } catch (e) { lateMin = 0; }
-        const lateTxt = lateMin >= 60 ? `${Math.floor(lateMin / 60)}시간 ${lateMin % 60}분 지남` : `${lateMin}분 지남`;
+        let lateTxt = lateMin >= 60 ? `${Math.floor(lateMin / 60)}시간 ${lateMin % 60}분 지남` : `${lateMin}분 지남`;
+        // 12-14: 끝난 [메인 일정]의 '지남'은 시작이 아니라 끝 시각부터 셈 (16:00에 끝난 리허설이 16:05에 '3시간 5분 지남'으로 나오던 것)
+        try {
+          if (lateMin && tag === '메인 일정' && !nowEv.dayOffset) {
+            const sch0 = window.hqStore?.getSchedules().find(s => s.id === nowEv.hqScheduleId);
+            const em0 = /^(\d{1,2}):(\d{2})/.exec(String((sch0 && sch0.endTime) || ''));
+            const sm0 = /^(\d{1,2}):(\d{2})/.exec(String(nowEv.time || ''));
+            if (em0 && sm0) {
+              const end0 = new Date(this.selectedDate); end0.setHours(+em0[1], +em0[2], 0, 0);
+              if (+em0[1] * 60 + +em0[2] <= +sm0[1] * 60 + +sm0[2]) end0.setDate(end0.getDate() + 1);
+              const after0 = Math.floor((Date.now() - end0.getTime()) / 60000);
+              if (after0 >= 1) {
+                lateMin = after0;
+                const endHm0 = `${String(em0[1]).padStart(2, '0')}:${em0[2]}`;
+                lateTxt = `${endHm0} 끝 · ${after0 >= 60 ? `${Math.floor(after0 / 60)}시간 ${after0 % 60}분` : `${after0}분`} 지남`;
+              }
+            }
+          }
+        } catch (e) { }
         // 11/24: [메인 일정]이 시작~끝 사이면 '지남'이 아니라 '진행 중' + 'HH:MM 끝 · 다음 출발 HH:MM' 한 줄 (끝 시각이 지나면 원래대로 '지남')
         let inProg = null;
         try {
