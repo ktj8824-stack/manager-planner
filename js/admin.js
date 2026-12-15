@@ -3035,7 +3035,16 @@ document.addEventListener('DOMContentLoaded', () => {
 
             const lower = rawLabel.toLowerCase();
             let badgeBorder = '#e2e8f0';
-            if (lower.includes('헤어') || lower.includes('메이크업') || lower.includes('도착 및 스타일링') || lower.includes('헤메')) {
+            // 앞의 [꼬리표]를 먼저 봄: '[기상·준비] 출발 준비'가 '현장 이동'으로, '[현장 철수] … 복귀 이동'이 '현장 이동'으로 잘못 붙던 것 (12-16)
+            const head = (/^\[([^\]]+)\]/.exec(rawLabel) || [])[1] || '';
+            if (head === '기상·준비') {
+              tag = '기상·준비';
+              badgeBg = '#fffbeb';
+              badgeColor = '#b45309';
+              badgeBorder = '#fde68a';
+              iconSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+              restText = restText.replace(/^\[기상·준비\]\s*/, '');
+            } else if (lower.includes('헤어') || lower.includes('메이크업') || lower.includes('도착 및 스타일링') || lower.includes('헤메')) {
               tag = '헤어·메이크업';
               badgeBg = '#fdf2f8';
               badgeColor = '#db2777';
@@ -3049,7 +3058,7 @@ document.addEventListener('DOMContentLoaded', () => {
               badgeBorder = '#bfdbfe';
               iconSvg = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 11l2-6h10l2 6"/><rect x="3" y="11" width="18" height="8" rx="2"/><circle cx="7.5" cy="15.5" r="1.5"/><circle cx="16.5" cy="15.5" r="1.5"/></svg>';
               restText = restText.replace(/^\[?픽업 출발\]?\s*/, '');
-            } else if (lower.includes('이동') || lower.includes('출발')) {
+            } else if (head !== '현장 철수' && (lower.includes('이동') || lower.includes('출발'))) {
               tag = '현장 이동';
               badgeBg = '#ecfeff';
               badgeColor = '#0891b2';
