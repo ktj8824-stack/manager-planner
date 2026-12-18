@@ -1697,7 +1697,7 @@ const Home = {
               <div><label style="${L}">시작 <span style="color:#ef4444;">*</span></label>
                 <input type="time" id="m-sch-start" value="${esc(v.start)}" required onchange="Home._autoEnd(this.value)" style="${I} padding:10px 8px; font-weight:700;" /></div>
               <div><label style="${L}">종료 <span style="color:#ef4444;">*</span></label>
-                <input type="time" id="m-sch-end" value="${esc(v.end)}" required oninput="this.dataset.touched='1'" style="${I} padding:10px 8px; font-weight:700;" /></div>
+                <input type="time" id="m-sch-end" value="${esc(v.end)}" required oninput="this.dataset.touched='1'"${edit ? ` data-dur="${esc(String(Home._durMin(v.start, v.end)))}"` : ''} style="${I} padding:10px 8px; font-weight:700;" /></div>
             </div>
             <div style="font-size:12px; color:#5B616E; margin-top:6px;">현장 도착은 시작 ${Number(localStorage.getItem('bp_buffer_wait') ?? 10)}분 전 기준으로 출발·기상 시각을 계산해요. (해외 투어/출국은 비행기 2시간 30분 전 공항 도착)</div>
           </div>
@@ -2024,11 +2024,21 @@ const Home = {
   },
 
   // 시작 시간을 바꾸면 (종료를 직접 고치지 않았을 때) 종료 = 시작 + 2시간
+  // 시작~종료 길이(분). 자정 넘김(22:00~01:00)은 다음날로 셈
+  _durMin(a, b) {
+    const f = (x) => { const k = /^(\d{1,2}):(\d{2})/.exec(String(x || '')); return k ? +k[1] * 60 + +k[2] : NaN; };
+    const s0 = f(a), e0 = f(b);
+    if (!Number.isFinite(s0) || !Number.isFinite(e0)) return 120;
+    const d = ((e0 - s0) % 1440 + 1440) % 1440;
+    return d || 120;
+  },
   _autoEnd(start) {
     const el = document.getElementById('m-sch-end');
     if (!el || el.dataset.touched === '1' || !/^\d{2}:\d{2}$/.test(start || '')) return;
     const [h, m] = start.split(':').map(Number);
-    const t = (h * 60 + m + 120) % 1440;
+    // 수정할 때는 저장돼 있던 길이(예: 10:00~13:00 → 3시간)를 그대로 두고 옮김. 새 일정은 2시간 (12-19 점검)
+    const dur = Number(el.dataset.dur) > 0 ? Number(el.dataset.dur) : 120;
+    const t = (h * 60 + m + dur) % 1440;
     el.value = `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
   },
 

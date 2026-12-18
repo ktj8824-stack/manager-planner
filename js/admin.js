@@ -3858,6 +3858,16 @@ document.addEventListener('DOMContentLoaded', () => {
         openScheduleDetailModal(pill.dataset.schId);
         return;
       }
+      // 월간 '+3개 더' → 그 날 하루 막대로 (예전엔 칸 누르기로 넘어가 '신규 일정 등록' 창이 열렸음. 12-19 점검)
+      const moreEl = e.target.closest('.mv2-more');
+      const moreCell = moreEl && moreEl.closest('.cal-cell');
+      if (moreCell && moreCell.dataset.date) {
+        const [my, mm, md] = moreCell.dataset.date.split('-').map(Number);
+        state.currentDate = new Date(my, mm - 1, md);
+        const dayTab = document.getElementById('btn-view-day');
+        if (dayTab) dayTab.click(); else { state.currentView = 'gantt'; renderCurrentView(); }
+        return;
+      }
       const cell = e.target.closest('.cal-cell');
       if (cell && cell.dataset.date && !cell.classList.contains('cal-empty-slot')) {
         openScheduleFormModal(cell.dataset.date);
