@@ -439,7 +439,9 @@ const Home = {
     const weShow = !!window.WorkEnd && (WorkEnd.today() ? (_same(_now) || _same(_wd)) : ((_same(_now) || _same(_wd)) && _hadWork(_wd)));
     const weBusy = weShow && !WorkEnd.today() && this.currentTab !== 'schedule'
       && y === _now.getFullYear() && m === _now.getMonth() && d === _now.getDate()
-      && events.some(ev => ev && !ev.done && ev.stepCategory !== 'rest');
+      && events.some(ev => ev && !ev.done && ev.stepCategory !== 'rest')
+      // 12-18: 그날 마지막 단계(철수)까지 눌렀으면 안 누른 앞 단계가 남아도 끝난 날 — [퇴근합시다]를 위로 ('오늘 일정이 모두 끝났어요'와 같은 기준)
+      && !this._dayClosed(events);
     let html = `
       <!-- 상단: 담당 아티스트 버튼 + (소속 매니저) 내 일정 / 본사 전체 -->
       <div class="home-filters">
@@ -775,7 +777,7 @@ const Home = {
     try {
       // 12-14 실사용 점검: 뒤 단계를 이미 '완료'했으면, 그 앞에서 안 누른 단계(새벽 기상·출발 등)는 '지금 할 일'로 되돌아오지 않음
       //   (사전녹화 끝나고 '완료'를 누른 매니저에게 06:08 출발 '3시간 지남' + 지금 있는 방송국 길안내가 다시 뜨던 문제. 아래 목록엔 그대로 남음)
-      //   시각이 이미 지난 단계만 넘기고, 넘기면 남는 단계가 없으면 예전처럼 안 누른 단계를 보여 줌
+      //   시각이 이미 지난 단계만 넘기고, 넘기면 남는 단계가 없으면 예전처럼 안 누른 단계를 보여 줌 (단, 마지막 철수를 끝날 무렵 눌렀으면 끝)
       // [기상·준비]는 안 눌러도, 다음 단계 시간이 되면 자동으로 넘어감 (하루 종일 'N시간 지남'으로 남지 않게)
       const evAt = (e) => {
         const mm = /^(\d{1,2}):(\d{2})/.exec(String((e && e.time) || '')); if (!mm) return NaN;
@@ -788,7 +790,9 @@ const Home = {
       const pendingAll = uniqueEvents.filter(e => !e.done && e.stepCategory !== 'rest');
       const pendingAfterDone = pendingAll.filter(e => e.moving === true || e.forNextDay
         || ordered.indexOf(e) > lastDoneIdx || !(evAt(e) <= Date.now()));
-      const pending = pendingAfterDone.length ? pendingAfterDone : pendingAll;
+      // 12-18 실사용 점검: 그날 마지막 단계(철수)를 끝날 무렵 실제로 눌렀으면 안 누른 앞 단계로 되돌아가지 않고 '오늘 일정이 모두 끝났어요'
+      //   (가요대전 생방송 끝나고 밤 11시 주차장에서 철수 '완료'를 누른 매니저에게 생방송→리허설→라디오→샵→기상 카드가 차례로 떠 5번 더 눌러야 퇴근 화면이 나오던 것)
+      const pending = pendingAfterDone.length || this._dayClosed(uniqueEvents) ? pendingAfterDone : pendingAll;
       // 11/18: 같은 날 여러 곳 — 버튼을 안 눌러도 다음 단계 시각이 이미 지났으면 그 단계는 넘김
       //        (뒤 일정 단계가 시작됐으면 앞 일정 단계는 넘어가고, 지금 해야 할 단계가 카드에 나옴)
       let first = 0;
@@ -1408,6 +1412,22 @@ const Home = {
       await window.Chat.sendNotice({ title: '도착 보고', content: `${name}${artist ? ' · ' + artist : ''} (${hm} 도착)` });
       U.toast('📍 본사에 도착 보고를 보냈어요.');
     } catch (e) { U.toast('도착은 기록됐지만 본사 알림은 보내지 못했어요.'); }
+  },
+
+  // 12-18 실사용 점검: 그날 마지막 단계(철수)를 그 시각 무렵(1시간 전부터)에 실제로 눌렀으면 하루가 끝난 것
+  //   → 안 누른 앞 단계(생방송·리허설·라디오·샵·기상)로 '지금 할 일'이 되돌아가지 않고, [퇴근합시다]가 위로
+  _dayClosed(events) {
+    try {
+      const o = (events || []).filter(e => e && e.stepCategory !== 'rest' && !e.forNextDay);
+      const last = o[o.length - 1];
+      if (!last || !last.done || !last.hqScheduleId) return false;
+      const sch = (window.hqStore?.getSchedules?.() || []).find(s => s.id === last.hqScheduleId);
+      const st = sch && Array.isArray(sch.timeline) ? sch.timeline[last.timelineIdx] : null;
+      const mm = /^(\d{1,2}):(\d{2})/.exec(String(last.time || ''));
+      if (!st || !st.doneAtIso || !mm || !sch.date) return false;
+      const at = new Date(sch.date + 'T00:00:00'); at.setHours(+mm[1], +mm[2], 0, 0); at.setDate(at.getDate() + (last.dayOffset || 0));
+      return Date.parse(st.doneAtIso) >= at.getTime() - 60 * 60000;
+    } catch (e) { return false; }
   },
 
   // 동선 타임라인에서 [이동중] 또는 [완료] 선택 시 본사 포털과 실시간 연동 및 타임스탬프 기록
