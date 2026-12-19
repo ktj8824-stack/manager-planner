@@ -24,7 +24,7 @@ const Home = {
   broadcastBound: false,
 
   init() { 
-    this.selectedDate = window._selectedDateForRegister || new Date();
+    this.selectedDate = window._selectedDateForRegister || this._todayOrOvernight();
     window._selectedDateForRegister = null;
     this.calMonth = this.selectedDate.getMonth();
     this.calYear = this.selectedDate.getFullYear();
@@ -285,7 +285,42 @@ const Home = {
   // 화살표: 한 주씩 이동 (이름은 예전 그대로)
   prevMonth() { const d = new Date(this.selectedDate); d.setDate(d.getDate() - 7); this.selectDate(d.getFullYear(), d.getMonth(), d.getDate()); },
   nextMonth() { const d = new Date(this.selectedDate); d.setDate(d.getDate() + 7); this.selectDate(d.getFullYear(), d.getMonth(), d.getDate()); },
-  goToday() { const d = new Date(); this.selectDate(d.getFullYear(), d.getMonth(), d.getDate()); },
+  goToday() { const d = this._todayOrOvernight(); this.selectDate(d.getFullYear(), d.getMonth(), d.getDate()); },
+  // 대표 결정(12-19): 자정 넘김 촬영(22:00~01:00 등)이 아직 안 끝났으면 '오늘'은 그 전날 일정을 보여 줌
+  //  끝 시각 + 2시간이 지나거나, 마지막 [현장 철수]를 누르면 진짜 오늘로
+  _overnightSch(now = new Date()) {
+    try {
+      const st = window.hqStore; if (!st || !st.getSchedules) return null;
+      const y = new Date(now); y.setDate(y.getDate() - 1);
+      const ymdY = `${y.getFullYear()}-${String(y.getMonth() + 1).padStart(2, '0')}-${String(y.getDate()).padStart(2, '0')}`;
+      const toMin = (v) => { const k = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); return k ? +k[1] * 60 + +k[2] : NaN; };
+      const nowMin = now.getHours() * 60 + now.getMinutes();
+      return (st.getSchedules() || []).find(s => {
+        if (!s || s.date !== ymdY || ['취소', 'cancelled'].includes(s.status) || !this._passFilter(s)) return false;
+        const a = toMin(s.startTime), e = toMin(s.endTime);
+        if (!Number.isFinite(a) || !Number.isFinite(e) || e >= a) return false;   // 자정 넘김만
+        if (nowMin >= e + 120) return false;
+        const tl = Array.isArray(s.timeline) ? s.timeline : [];
+        const wrap = [...tl].reverse().find(t => t && /^\[현장 철수\]/.test(String(t.label || '')));
+        return !(wrap && wrap.done);
+      }) || null;
+    } catch (e) { return null; }
+  },
+  _todayOrOvernight() {
+    const now = new Date();
+    if (!this._overnightSch(now)) return now;
+    const y = new Date(now); y.setDate(y.getDate() - 1); return y;
+  },
+  // 전날 밤 일정을 보여 주는 중이면 맨 위 한 줄 + [오늘 보기]
+  _overnightNote() {
+    const now = new Date(); const s = this._overnightSch(now); if (!s) return '';
+    const sd = this.selectedDate; const y = new Date(now); y.setDate(y.getDate() - 1);
+    if (!(sd.getFullYear() === y.getFullYear() && sd.getMonth() === y.getMonth() && sd.getDate() === y.getDate())) return '';
+    return `<div class="home-note" style="display:flex; align-items:center; gap:8px; margin:0 0 10px; padding:10px 12px; border-radius:12px; background:#EEF0FD; color:#2B338F; font-size:14px; font-weight:700;">
+      <span style="flex:1; line-height:1.4; word-break:keep-all;">🌙 ${esc(s.isSecret ? '비공개 일정' : (s.title || '전날 일정'))}(~${esc(String(s.endTime || '').slice(0, 5))})이 아직 진행 중이라 ${y.getMonth() + 1}/${y.getDate()} 일정을 보여 드려요</span>
+      <button type="button" onclick="const d=new Date(); Home.selectDate(d.getFullYear(), d.getMonth(), d.getDate());" style="flex-shrink:0; min-height:36px; padding:0 10px; border:1px solid #C7CCF5; border-radius:8px; background:#fff; color:#2B338F; font-size:13px; font-weight:800;">오늘 보기</button>
+    </div>`;
+  },
 
   syncMonthChange() {
     const today = new Date();
@@ -462,7 +497,8 @@ const Home = {
         <button type="button" onclick="Home.setTab('timeline')" aria-pressed="${this.currentTab === 'timeline'}" class="${this.currentTab === 'timeline' ? 'on' : ''}">동선 타임라인</button>
         <button type="button" onclick="Home.setTab('schedule')" aria-pressed="${this.currentTab === 'schedule'}" class="${this.currentTab === 'schedule' ? 'on' : ''}">${indieMode ? '내 일정표' : '회사 일정표'}</button>
       </div>
-      ${weShow && !weBusy ? WorkEnd.homeHtml() : ''}
+      ${this._overnightNote()}
+      ${weShow && !weBusy && !this._overnightSch() ? WorkEnd.homeHtml() : ''}
       ${window.AutoNav?.promoHtml ? AutoNav.promoHtml() : ''}
     `;
 
@@ -884,7 +920,8 @@ const Home = {
         // 11/24: [메인 일정]이 시작~끝 사이면 '지남'이 아니라 '진행 중' + 'HH:MM 끝 · 다음 출발 HH:MM' 한 줄 (끝 시각이 지나면 원래대로 '지남')
         let inProg = null;
         try {
-          if (lateMin && tag === '메인 일정' && nowDay === 'today' && !nowEv.dayOffset) {
+          // 자정 넘김 촬영을 전날 일정으로 보여 주는 중이면(12-19) 그것도 '진행 중'으로
+          if (lateMin && tag === '메인 일정' && (nowDay === 'today' || this._overnightSch()?.id === nowEv.hqScheduleId) && !nowEv.dayOffset) {
             const sch = window.hqStore?.getSchedules().find(s => s.id === nowEv.hqScheduleId);
             const em = /^(\d{1,2}):(\d{2})/.exec(String((sch && sch.endTime) || ''));
             const sm = /^(\d{1,2}):(\d{2})/.exec(String(nowEv.time || ''));
