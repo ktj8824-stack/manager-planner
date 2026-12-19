@@ -26,8 +26,60 @@ const AutoNav = {
     } catch (e) { return false; }
   },
 
+  // 12-19 (12/18 점검 · 대표 결정 ③): 서버가 '도착 목표 15분 전 아직 이동 중' 알림을 ?late=1 로 보냄
+  //   → 열면 바로 지금 교통으로 도착 예상을 계산하고, 계산이 안 되면(위치 미동의 등) 10·20·30분 골라 본사에 알리는 창
+  _consumeLate() {
+    try {
+      const u = new URL(location.href);
+      if (u.searchParams.get('late') !== '1') return false;
+      u.searchParams.delete('late');
+      history.replaceState(history.state, '', u.pathname + u.search + u.hash);
+      return true;
+    } catch (e) { return false; }
+  },
+  _movingNow() {
+    const me = window.SupabaseClient?.currentUser?.id;
+    const d = new Date(); const ymd = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const sch = (window.hqStore?.getSchedules?.() || []).find(s => (!me || s.managerId === me) && s.date === ymd && Array.isArray(s.timeline) && s.timeline.some(st => st.moving && !st.done));
+    if (!sch) return null;
+    const idx = sch.timeline.findIndex(st => st.moving && !st.done);
+    const step = sch.timeline[idx], next = sch.timeline[idx + 1];
+    if (!next || !next.time) return null;
+    const main = /^\[메인 일정\]/.test(next.label || '');
+    const tgt = (main && (/분 전\((\d{1,2}:\d{2})\)/.exec(String(next.desc || '')) || [])[1]) || String(next.time).slice(0, 5);
+    return { sch, idx, step, next, target: tgt, name: String(step.label || '').replace(/^\[[^\]]+\]\s*/, '') };
+  },
+  lateSheet() {
+    const m = this._movingNow();
+    if (!m) return;
+    const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    this._pendingDelay = { sch: m.sch, late: 0, arrive: '', target: m.target, name: m.name };
+    this._overlay(`
+      <div class="an-k" style="color:#dc2626;">⏰ 도착 목표 ${esc(m.target)} · 아직 이동 중</div>
+      <div class="an-t">${esc(m.name)}</div>
+      <div class="an-d">늦을 것 같으면 몇 분인지 고르세요. 본사에 바로 알려요.</div>
+      <div class="an-b">${[10, 20, 30].map(n => `<button type="button" class="an-go" style="background:#dc2626;" onclick="AutoNav.reportDelayMin(${n})">${n}분</button>`).join('')}</div>
+      <button type="button" class="an-x" style="width:100%;height:44px;margin-top:8px;border:0;border-radius:12px;font-weight:700;" onclick="AutoNav.cancel()">제시간에 가요</button>`, true);
+  },
+  reportDelayMin(n) {
+    const d = this._pendingDelay;
+    if (!d) return;
+    const [h, mi] = String(d.target).split(':').map(Number);
+    const t = new Date(); t.setHours(h, mi + Number(n), 0, 0);
+    d.late = Number(n); d.manual = true; d.arrive = String(t.getHours()).padStart(2, '0') + ':' + String(t.getMinutes()).padStart(2, '0');
+    return this.reportDelay();
+  },
+
   init() {
     this.startWatch();
+    if (this._consumeLate()) {
+      setTimeout(async () => {
+        this._pendingDelay = null; this._lastDelayCheck = 0;
+        try { await this._delayCheck(); } catch (e) { }
+        if (!this._pendingDelay) this.lateSheet();
+      }, 2500);
+      return;
+    }
     if (!this._consumeFlag()) return;
     try { localStorage.setItem('rp_autonav_used', String(Date.now())); } catch (e) { }   // 설정 끝 → 홈 홍보 줄 숨김
     this.start();
@@ -432,7 +484,7 @@ const AutoNav = {
     const who = d.sch.isSecret ? '비공개 일정' : `${d.sch.artistName ? d.sch.artistName + ' · ' : ''}${d.sch.title || ''}`;
     try {
       if (window.Chat && window.Chat.available && window.Chat.available()) {
-        await window.Chat.sendNotice({ title: `⏰ 지연 예상 약 ${d.late}분`, content: `${who}\n${d.name} · 도착 예상 ${d.arrive} (목표 ${d.target}, 현재 교통 기준)`, isUrgent: d.late >= 15 });
+        await window.Chat.sendNotice({ title: `⏰ 지연 예상 약 ${d.late}분`, content: `${who}\n${d.name} · 도착 예상 ${d.arrive} (목표 ${d.target}, ${d.manual ? '매니저가 고른 값' : '현재 교통 기준'})`, isUrgent: d.late >= 15 });
       }
       if (window.hqStore?.addStatusLog) await window.hqStore.addStatusLog(d.sch.id, { label: `[지연 예상] 약 ${d.late}분 · 도착 예상 ${d.arrive} (목표 ${d.target})` });
       if (window.Loc) Loc.provided('delay_report', '위치로 계산한 도착 예상 시각');

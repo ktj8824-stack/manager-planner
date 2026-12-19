@@ -6,6 +6,7 @@
 //  3) 아침 동선 재계산 (05:30~06:00): 오늘 아직 시작 안 한 일정의 이동 시간을 '오늘 교통 예측'으로 다시 계산,
 //     5분 이상 바뀌면 동선을 고치고 담당 매니저에게 알림 + 확인 요청
 //  4) 출발 지연 알림: 출발 시간이 5분 넘게 지났는데 출발/완료 표시가 없으면 매니저와 본사에 알림
+//  6) 이동 중 도착 늦음: 도착 목표 15분 전 아직 이동 중이면 매니저에게, 목표가 10분 넘게 지나면 본사에 알림
 //  - 같은 알림은 reminder_log 로 한 번만 보냅니다.
 //  - 본사 알림은 notify_prefs(본인 설정)에서 끈 사람에게는 보내지 않습니다.
 //  - 호출 확인: 헤더 x-cron-key 가 app_settings('reminder_cron_key') 값과 같아야 함
@@ -175,7 +176,7 @@ async function hqIds(db: SupabaseClient, co: string, pref: "hq_late" | "hq_eveni
 export async function run(db: SupabaseClient, send: Sender, nowMs: number, route: Route | null = null) {
   const today = kst(nowMs);
   const tomorrow = kst(nowMs + 24 * 3600e3);
-  const out = { departures: 0, pre: 0, evening: 0, pushed: 0, retimed: 0, late: 0 };
+  const out = { departures: 0, pre: 0, evening: 0, pushed: 0, retimed: 0, late: 0, moving: 0, movingLate: 0 };
   try {
     const { data: urls } = await db.from("app_settings").select("key, value").in("key", ["app_url", "hq_url"]);
     for (const u of (urls ?? []) as Row[]) {
@@ -283,6 +284,50 @@ export async function run(db: SupabaseClient, send: Sender, nowMs: number, route
         body: `${stepName(st.label)}\n${who}\n눌러서 바로 길안내`,
         tag: `next-${s.id}-${i}`, url: APP_URL + "?go=next", kind: "departure",
       }, 1200);
+      out.pushed += r.sent;
+    }
+  }
+
+  // 6) 이동 중 도착 늦음 (12-19, 12/18 실사용 점검 · 대표 결정 ③ 둘 다)
+  //    티맵이 앞에 떠 있으면 앱이 지연을 계산하지 못해서, 서버가 '이동 중(출발 누름)'인 단계의 도착 목표로 봄
+  //    a) 목표 10~16분 전인데 아직 이동 중 → 매니저: "도착 목표 13:50 · 아직 이동 중이에요" (누르면 앱이 바로 도착 예상·지연 알리기 창)
+  //    b) 목표가 10~40분 지났는데 아직 도착 표시가 없음 → 본사(대표·관리자, 지연 알림 켠 사람): "도착 늦음"
+  //       (매니저가 이미 '지연 예상'을 보냈으면 본사는 그걸로 알고 있으니 b는 보내지 않음)
+  for (const s of list) {
+    if (s.date !== today.ymd || !s.manager_id) continue;
+    const tl = Array.isArray(s.timeline_items) ? s.timeline_items : [];
+    const i = tl.findIndex((x: Row) => x && x.moving && !x.done);
+    if (i < 0 || !tl[i + 1] || !tl[i + 1].time) continue;
+    const nx = tl[i + 1];
+    const main = /^\[메인/.test(String(nx.label || ""));
+    const tgt = (main && (/분 전\((\d{1,2}:\d{2})\)/.exec(String(nx.desc || "")) || [])[1]) || String(nx.time).slice(0, 5);
+    const offs = stepDayOffsets(tl, s.start_time);
+    const left = (toMs(s.date, tgt) + (offs[i + 1] || 0) * 86400e3 - nowMs) / 60000;
+    const who = s.is_secret ? "비공개 일정" : `${s.artists?.name ? s.artists.name + " · " : ""}${s.title}`;
+    const place = s.is_secret ? "" : placeName(s.location);
+    if (left > 10 && left <= 16) {
+      if (!(await claim(db, `mvsoon|${s.id}|${i}|${tgt}`))) continue;
+      out.moving++;
+      const r = await push(db, send, [s.manager_id], {
+        title: `⏰ 도착 목표 ${tgt} · 아직 이동 중이에요`,
+        body: `${place ? place + " · " : ""}${who}${main ? ` ${String(nx.time).slice(0, 5)}` : ""}\n늦을 것 같으면 눌러서 본사에 알리기`,
+        tag: `mvsoon-${s.id}-${i}`, url: APP_URL + "?late=1", kind: "moving",
+      }, 1200);
+      out.pushed += r.sent;
+      continue;
+    }
+    if (left <= -10 && left > -40) {
+      const logs = Array.isArray(s.status_logs) ? s.status_logs : [];
+      if (logs.some((l: Row) => l && l.date === today.ymd && /^\[지연 예상\]/.test(String(l.label || "")))) continue;
+      const co = s.profiles?.company_id;
+      if (!co) continue;
+      if (!(await claim(db, `mvlate|${s.id}|${i}|${tgt}`))) continue;
+      out.movingLate++;
+      const r = await push(db, send, await hqIds(db, co, "hq_late"), {
+        title: `⏰ 도착 늦음 ${Math.round(-left)}분 · ${s.profiles?.name || "담당 매니저"}`,
+        body: `${who}\n도착 목표 ${tgt} 지남 · 아직 이동 중 (도착 표시 없음)`,
+        tag: `mvlate-hq-${s.id}-${i}`, url: HQ_URL, kind: "late",
+      }, 1800);
       out.pushed += r.sent;
     }
   }

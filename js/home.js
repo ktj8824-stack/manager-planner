@@ -854,7 +854,7 @@ const Home = {
         const d = this.selectedDate;
         html += `<div class="home-note">지난 일정이에요 · ${d.getMonth() + 1}/${d.getDate()}(${U.DAYS[d.getDay()]}) — 기록으로 흐리게 보여요</div>`;
       } else if (uniqueEvents.length && !nowEv) {
-        html += `<div class="home-note ok">오늘 일정이 모두 끝났어요. 수고하셨습니다.</div>`;
+        html += `<div class="home-note ok">오늘 일정이 모두 끝났어요. 수고하셨습니다.${this._tomorrowLine()}</div>`;
       } else if (nowEv) {
         const raw = String(nowEv.title || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
         const bm = raw.match(/^\[([^\]]+)\]\s*(.*)$/);
@@ -970,6 +970,27 @@ const Home = {
             }
           } catch (e) { nextDayLine = ''; }
         }
+        // 12-19 (12/18 점검 적용): 이동 카드 한 줄 — 본사가 시각을 바꾼 뒤에도 '실제 07:26 출발'(대표 결정 ②),
+        //   이동 중이면 '도착 목표 13:50 · 가요대전 리허설 14:00' (정체 중 휴게소·신호에서 연 매니저가 맞는지 바로 봄)
+        let driveLine = '';
+        if (isDrive && canAct) {
+          try {
+            const hs0 = window.hqStore?.getSchedules().find(s => s.id === nowEv.hqScheduleId);
+            const tl0 = hs0 && Array.isArray(hs0.timeline) ? hs0.timeline : [];
+            const st0 = tl0[nowEv.timelineIdx], nx0 = tl0[nowEv.timelineIdx + 1];
+            const hmOf = (iso) => { const d = new Date(iso); return isNaN(d) ? '' : `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+            const parts = [];
+            const act = st0 && (st0.moving || st0.done) && st0.movingAtIso ? hmOf(st0.movingAtIso) : '';
+            if (act && act !== String(st0.time || '').slice(0, 5)) parts.push(`실제 ${act} 출발`);
+            if (nowEv.moving && nx0 && nx0.time) {
+              const main = /^\[메인/.test(String(nx0.label || ''));
+              const tgt = (main && (/분 전\((\d{1,2}:\d{2})\)/.exec(String(nx0.desc || '')) || [])[1]) || String(nx0.time).slice(0, 5);
+              const nm0 = String(nx0.label || '').replace(/^\[[^\]]+\]\s*/, '').replace(/\s*\([^()]*\)\s*/g, ' ').trim().slice(0, 18);
+              parts.push(`도착 목표 ${tgt}${main ? ` · ${nm0} ${String(nx0.time).slice(0, 5)}` : ''}`);
+            }
+            driveLine = parts.join(' · ');
+          } catch (e) { driveLine = ''; }
+        }
         // 12-17 점검: 이동 단계는 다음에 누를 버튼만 파랗게 — 출발 전엔 [출발], 이동중이면 [도착] (전엔 출발 전에도 [도착]이 파래서 습관적으로 도착을 누름)
         const ncActs = canAct ? `<div class="nc-acts">
               ${nowDay === 'future' ? `<div class="nc-wait">일정 당일에 출발·도착을 누를 수 있어요</div>` : nowDay === 'past' ? `<button type="button" onclick="Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '완료')" class="nc-btn pri" style="${SB}">완료</button>` : `
@@ -989,7 +1010,7 @@ const Home = {
             </div>
             <div class="nc-main">
               <span class="nc-time">${dayTag ? `<small>${esc(dayTag)}</small>` : ''}${esc(nowEv.time || '')}</span>
-              <span class="nc-info"><b class="nc-name">${esc(shortName)}</b>${nextDayLine ? `<span class="nc-nextday">${esc(nextDayLine)}</span>` : ''}${dest ? `<span class="nc-dest">${esc(dest)}</span>` : ''}${vehLine ? `<span class="nc-veh">🚗 ${esc(vehLine)}</span>` : ''}</span>
+              <span class="nc-info"><b class="nc-name">${esc(shortName)}</b>${nextDayLine ? `<span class="nc-nextday">${esc(nextDayLine)}</span>` : ''}${dest ? `<span class="nc-dest">${esc(dest)}</span>` : ''}${driveLine ? `<span class="nc-target" style="display:block; margin-top:4px; font-size:13.5px; font-weight:700; color:#3B45C4;">${esc(driveLine)}</span>` : ''}${vehLine ? `<span class="nc-veh">🚗 ${esc(vehLine)}</span>` : ''}</span>
             </div>
             ${dest ? `<div data-venue="${esc(dest)}" data-venue-compact style="margin:-4px 0 0;"></div>` : ''}
             ${inProg ? `<div class="nc-endline">${esc(inProg.endHm)} 끝${inProg.next ? ` · 다음 출발 ${esc(inProg.next)}` : ''}</div>
@@ -1129,7 +1150,8 @@ const Home = {
       const venuePlace = titleText.includes('[메인 일정]') ? (ev.locationAddress || ev.location || '')
         : (titleText.includes('헤어') || titleText.includes('메이크업')) ? (ev.shopAddress || ev.shopName || '') : '';
       const dayState = isHQ && ev.hqScheduleId ? Home._stepDay(ev.hqScheduleId, ev.timelineIdx) : 'today';
-      const stCls = isDone ? 'done' : isMoving ? 'moving' : iconType === 'main' ? 'main' : '';
+      // 12-19 (12/18 점검): 일정 사이 '휴식·대기' 칸은 끝난 단계가 아니라 안내 — 아침부터 취소선으로 보여 쉬는 시간이 없어진 것처럼 읽히던 것
+      const stCls = isDone && ev.stepCategory !== 'rest' ? 'done' : isMoving ? 'moving' : iconType === 'main' ? 'main' : '';
       // [메인 일정] 단계에 작은 [공유] (메이크업·스타일리스트에게 링크 — 상세를 안 열어도 2번 만에)
       let canShare = false;
       try {
@@ -1449,6 +1471,34 @@ const Home = {
       await window.Chat.sendNotice({ title: '도착 보고', content: `${name}${artist ? ' · ' + artist : ''} (${hm} 도착)` });
       U.toast('📍 본사에 도착 보고를 보냈어요.');
     } catch (e) { U.toast('도착은 기록됐지만 본사 알림은 보내지 못했어요.'); }
+  },
+
+  // 12-19 (12/18 점검): 하루 끝 화면에 내일 첫 출발 한 줄 — 밤 11시 퇴근하는 매니저가 날짜를 다시 누르지 않고 내일 기상·출발을 봄
+  //   '내일 12/25(금) · 기상 07:48 · 08:48 숙소 출발 → 청담 샵' + 둘째 줄 '13:00 가요대전 2일차 리허설'
+  _tomorrowLine() {
+    try {
+      const sel = this.selectedDate || new Date();
+      const t = new Date(sel.getFullYear(), sel.getMonth(), sel.getDate() + 1);
+      const all = (window.hqStore && window.hqStore.getSchedules ? window.hqStore.getSchedules() : []) || [];
+      const list = (State.getSchedulesForDate(t.getFullYear(), t.getMonth(), t.getDate()) || [])
+        .filter(s => s && this._passFilter(s) && !['취소', 'cancelled'].includes(s.status))
+        .map(s => all.find(h => h.id === (s.hqScheduleId || s.id)) || s)
+        .filter(s => s && s.startTime)
+        .sort((a, b) => String(a.startTime).localeCompare(String(b.startTime)));
+      const first = list[0];
+      if (!first) return '';
+      const e = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const tl = Array.isArray(first.timeline) ? first.timeline : [];
+      const wake = tl.find(x => /^\[기상/.test(String(x.label || '')));
+      const dep = tl.find(x => /^\[(픽업|현장 이동)/.test(String(x.label || '')));
+      const strip = (l) => String(l || '').replace(/^\[[^\]]+\]\s*/, '');
+      const from = dep ? ((strip(dep.label).match(/^(.+?)\s*(픽업|출발)/) || [])[1] || '').replace(/^현장\(.*$/, '') : '';
+      const to = first.shop && first.shop.needed && first.shop.name ? first.shop.name : String(first.location || '').replace(/\s*\([^)]*\)\s*$/, '');
+      const head = [`<b>내일 ${t.getMonth() + 1}/${t.getDate()}(${U.DAYS[t.getDay()]})</b>`, wake ? `기상 ${e(String(wake.time).slice(0, 5))}` : '',
+        dep ? `<b>${e(String(dep.time).slice(0, 5))} ${from ? e(from) + ' ' : ''}출발</b>${to ? ' → ' + e(to) : ''}` : ''].filter(Boolean).join(' · ');
+      const sub = `${e(String(first.startTime).slice(0, 5))} ${first.isSecret ? '비공개 일정' : e(String(first.title || '').replace(/^[🎬🔒📌🏁\s]+/g, ''))}${list.length > 1 ? ` 외 ${list.length - 1}개` : ''}`;
+      return `<span class="home-tmr" style="display:block; margin-top:8px; padding:8px 10px; background:#fff; border-radius:10px; text-align:left; font-size:14px; font-weight:600; color:#1d2330; line-height:1.5;">${head}<br><span style="font-weight:500; color:#5B616E;">${sub}</span></span>`;
+    } catch (e) { return ''; }
   },
 
   // 12-18 실사용 점검: 그날 마지막 단계(철수)를 그 시각 무렵(1시간 전부터)에 실제로 눌렀으면 하루가 끝난 것

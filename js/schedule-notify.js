@@ -59,11 +59,25 @@
   }
   const note = (r) => r ? (r.ok ? '🔔 담당 매니저에게 알림을 보냈어요.' : '⚠️ 담당 매니저 알림을 보내지 못했어요: ' + r.reason) : null;
 
+  // 아직 안 누른 첫 출발(픽업·현장 이동) — 저장된 동선(서버 기준) 우선
+  function firstDep(tl) { return (Array.isArray(tl) ? tl : []).find(x => x && x.time && !x.done && !x.moving && /^\[(픽업|현장 이동)/.test(String(x.label || ''))); }
+  function departChange(prev, next) {
+    try {
+      if (!prev || !next || prev.date !== next.date) return '';
+      const saved = (window.hqStore?.getSchedules?.() || []).find(x => x.id === next.id);
+      const a = firstDep(prev.timeline), b = firstDep((saved && saved.timeline) || next.timeline);
+      if (!a || !b) return '';
+      const ta = String(a.time).slice(0, 5), tb = String(b.time).slice(0, 5);
+      if (ta === tb) return '';
+      const where = String(b.label || '').replace(/^\[[^\]]+\]\s*/, '').replace(/\s*(픽업 및 출발|출발 및 이동|으로 출발|로 출발|출발)$/, '').replace(/\s*\([^()]*\d[^()]*\)/g, '').trim().slice(0, 16);
+      return `🚗 출발 ${ta} → ${tb}${where ? ' · ' + where : ''}`;
+    } catch (e) { return ''; }
+  }
   // 비공개 일정은 알림 미리보기에 내용을 싣지 않는다
   function secretMsg(s, what) { return [`🔒 비공개 일정이 ${what}됐어요.`, '앱에서 일정을 확인해 주세요.']; }
 
   const ScheduleNotify = {
-    diff, when,
+    diff, when, departChange,
     // 저장 직후: prev(이전 값, 새 일정이면 null), next(저장한 값)
     async afterSave(prev, next) {
       try {
@@ -82,7 +96,10 @@
         if (!changes.length) return null;
         const isCx = v => ['취소', 'cancelled'].includes(norm(v));
         const canceled = isCx(next.status) && !isCx(prev.status);
-        const lines = secret ? secretMsg(next, canceled ? '취소' : '변경') : [when(next) + (next.location ? ' · ' + next.location : ''), ...changes];
+        // 12-19 (12/18 점검): 아직 남은 출발 시각이 바뀌었으면 잠금화면에 보이는 첫 줄에 '🚗 출발 09:20 → 08:50 · 현장(…)으로'
+        //   (운전 중 매니저가 알림을 열지 않고도 몇 시에 나가야 하는지 앎 · 이미 누른 출발은 빼고 다음 출발만)
+        const depLine = (!canceled && !secret) ? departChange(prev, next) : '';
+        const lines = secret ? secretMsg(next, canceled ? '취소' : '변경') : [depLine, when(next) + (next.location ? ' · ' + next.location : ''), ...changes].filter(Boolean);
         return note(await send(newMgr, (canceled ? '❌ 일정 취소 · ' : '📅 일정 변경 · ') + (secret ? '비공개' : head(next)), lines.concat([ACK_HINT]).join('\n'), urgent || canceled && startsWithin(next, 24)));
       } catch (e) { console.warn('일정 알림 오류', e); return '⚠️ 담당 매니저 알림을 보내지 못했어요: ' + (e.message || '오류'); }
     },
