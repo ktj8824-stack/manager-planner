@@ -753,9 +753,10 @@ const Home = {
     });
 
     // 실사용 2차 ①: 오늘 내 일정이 본사에서 모두 취소돼 '휴식' 칸만 남으면 → '끝났어요' 대신 '취소됐어요', 휴식 칸은 숨김
-    if (selDay === 'today' && uniqueEvents.length && uniqueEvents.every(e => e.stepCategory === 'rest')) {
+    //   12/15 정밀 점검: 그날 일정이 하나뿐이라 취소되면 남는 칸이 없어 화면이 통째로 비던 것 → 빈 경우에도 '취소됐어요' (다른 날짜도)
+    if ((selDay === 'today' || !uniqueEvents.length) && uniqueEvents.every(e => e.stepCategory === 'rest')) {
       try {
-        const t = new Date();
+        const t = new Date(this.selectedDate || new Date());
         const ymd = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
         const me = window.SupabaseClient?.currentUser?.id;
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -763,7 +764,7 @@ const Home = {
           .filter(s => s && s.date === ymd && ['취소', 'cancelled'].includes(s.status) && (!me || !s.managerId || s.managerId === me));
         if (cx.length) {
           const names = cx.slice(0, 2).map(s => `${esc(String(s.title || '').replace(/^[🎬🔒📌🏁\s]+/g, ''))} ${esc(s.startTime || '')}`).join(' · ') + (cx.length > 2 ? ` 외 ${cx.length - 2}개` : '');
-          html += `<div class="home-note cancel">오늘 일정이 취소됐어요<small>${names}</small></div>`;
+          html += `<div class="home-note cancel">${selDay === 'today' ? '오늘' : `${t.getMonth() + 1}/${t.getDate()}`} 일정이 취소됐어요<small>${names}</small></div>`;
           uniqueEvents.length = 0;
         }
       } catch (e) { }
@@ -932,10 +933,11 @@ const Home = {
             }
           } catch (e) { nextDayLine = ''; }
         }
+        // 12-17 점검: 이동 단계는 다음에 누를 버튼만 파랗게 — 출발 전엔 [출발], 이동중이면 [도착] (전엔 출발 전에도 [도착]이 파래서 습관적으로 도착을 누름)
         const ncActs = canAct ? `<div class="nc-acts">
               ${nowDay === 'future' ? `<div class="nc-wait">일정 당일에 출발·도착을 누를 수 있어요</div>` : nowDay === 'past' ? `<button type="button" onclick="Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '완료')" class="nc-btn pri" style="${SB}">완료</button>` : `
-              ${isDrive ? `<button type="button" onclick="Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '이동중')" class="nc-btn ${nowEv.moving ? 'moving' : ''}" style="${SB}">${nowEv.moving ? '● 이동중' : '출발'}</button>` : ''}
-              <button type="button" onclick="${isDrive ? `Home.arriveStep(${escJs(nowEv.hqScheduleId)}, ${idx}, ${escJs(name)})` : `Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '완료')`}" class="nc-btn pri" style="${SB}">${isDrive ? '도착' : '완료'}</button>
+              ${isDrive ? `<button type="button" onclick="Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '이동중')" class="nc-btn ${nowEv.moving ? 'moving' : 'pri'}" style="${SB}">${nowEv.moving ? '● 이동중' : '출발'}</button>` : ''}
+              <button type="button" onclick="${isDrive ? `Home.arriveStep(${escJs(nowEv.hqScheduleId)}, ${idx}, ${escJs(name)})` : `Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '완료')`}" class="nc-btn${isDrive && !nowEv.moving ? '' : ' pri'}" style="${SB}">${isDrive ? '도착' : '완료'}</button>
               `}
             </div>` : '';
         const ncNavs = dest ? `<div class="nc-navs">
