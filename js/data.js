@@ -482,7 +482,20 @@ const State = {
   // 길안내용 장소 정보 (지금 할 일·자동 길안내가 픽업/복귀 목적지를 찾을 때 사용)
   _placeFields(hs) {
     const shop = (hs && hs.shop && typeof hs.shop === 'object' && hs.shop.needed) ? hs.shop : null;
-    const dep = (hs && hs.departure && typeof hs.departure === 'object') ? hs.departure : null;
+    let dep = (hs && hs.departure && typeof hs.departure === 'object') ? hs.departure : null;
+    // 12/15 정밀 점검: '이어서 출발'(앞 일정 현장에서 바로 출발) 일정의 복귀·철수 길안내는 앞 현장이 아니라
+    //   처음 출발한 곳(숙소·사옥)으로 — 앞 일정을 거슬러 올라가 첫 출발지를 씀 (못 찾으면 예전 그대로)
+    try {
+      const all = (window.hqStore && window.hqStore.getSchedules && window.hqStore.getSchedules()) || [];
+      let cur = dep, guard = 0;
+      while (cur && cur.chained && cur.fromScheduleId && guard++ < 10) {
+        const prev = all.find(x => x && x.id === cur.fromScheduleId);
+        const pd = prev && prev.departure && typeof prev.departure === 'object' ? prev.departure : null;
+        if (!pd) break;
+        cur = pd;
+      }
+      if (cur && cur !== dep && !cur.chained && (cur.place || cur.address)) dep = cur;
+    } catch (e) { }
     return {
       locationAddress: (hs && hs.locationAddress) || '',
       shopName: shop ? (shop.name || '') : '',

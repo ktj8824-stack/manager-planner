@@ -2096,7 +2096,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const ml = movingLate(s, today, nowMin);   // 이동 중인데 도착 목표가 지났거나, 매니저가 '지연 예상'을 보냈으면 지연으로
       if (ml) { put(s.managerId, { cls: 'late', text: ml.report ? `지연 예상 ${ml.report}분` : `도착 늦음 ${hqDurTxt(ml.late)}` }); return; }
       if (mv) { put(s.managerId, { cls: 'move', text: '이동 중' + (mv.label ? ' · ' + clean(mv.label) : '') }); return; }
-      const next = tl.find(t => !t.done && !/^\[기상/.test(t.label || ''));
+      const next = openStep(s, schedules);
       const nm = next ? toMin(next.time) : null;
       if (next && nm !== null && nowMin - nm >= lateThreshold()) { put(s.managerId, { cls: 'late', text: `응답 없음 ${hqDurTxt(nowMin - nm)}` }); return; }
       const doneAny = tl.some(t => t.done);
@@ -2115,6 +2115,36 @@ document.addEventListener('DOMContentLoaded', () => {
     if (ci < 0) return '';
     const res = logs.slice(0, ci).find(l => l && l.ackOf === logs[ci].id);
     return res ? (res.time || '') : '';
+  }
+  // 12-18 실사용 점검: 본사가 '응답 없음·미확인'으로 기다릴 단계 (없으면 null)
+  //   매니저 앱은 뒤 단계를 누르면 안 누른 앞 단계를 넘기고, 도착한 뒤의 샵 스타일링·메인 일정은 진행 중으로 봐요.
+  //   본사도 똑같이: ① 같은 매니저의 그날 뒤 일정이 이미 시작(이동 중·완료)됐으면 이 일정은 기다리지 않음
+  //   ② 마지막으로 누른 단계 뒤의 첫 단계부터 봄 ③ 도착 바로 뒤(또는 앞 현장에서 이어서 온 일정의 맨 앞)의 [헤어·메이크업]·[메인 일정]은 진행 중 → 그다음 단계를 기다림
+  //   ④ 이어서 출발하는 다음 일정이 있으면 [현장 철수]는 매니저 앱에 없으니 기다리지 않음
+  //   (가요대전 날 샵·라디오에서 '완료'를 안 누르고 다음 이동을 누른 매니저가 본사 화면에 하루 종일 '응답 없음 5시간 40분'으로 뜨고,
+  //    정작 자유로에서 막혀 보낸 '지연 예상 16분'은 그 아래 두 번째 줄로 밀리던 것)
+  function openStep(s, list) {
+    const tl = Array.isArray(s && s.timeline) ? s.timeline : [];
+    const all = Array.isArray(list) ? list : [];
+    const started = (o) => (Array.isArray(o && o.timeline) ? o.timeline : []).some(t => t && (t.done || t.moving));
+    if (s && s.managerId && all.some(o => o && o.id !== s.id && o.date === s.date && o.managerId === s.managerId
+      && !['취소', 'cancelled'].includes(o.status) && String(o.startTime || '') > String(s.startTime || '') && started(o))) return null;
+    const chainNext = all.some(o => o && o.id !== s.id && o.departure && typeof o.departure === 'object' && o.departure.chained
+      && o.departure.fromScheduleId === s.id && !['취소', 'cancelled'].includes(o.status));
+    // 앞 현장에서 이어서 온 일정(같은 곳 리허설 → 생방송)은 첫 [메인 일정]이 곧 진행 중
+    const chainedIn = !!(s && s.departure && typeof s.departure === 'object' && s.departure.chained);
+    let last = -1;
+    tl.forEach((t, i) => { if (t && t.done) last = i; });
+    for (let i = last + 1; i < tl.length; i++) {
+      const t = tl[i];
+      if (!t || t.done) continue;
+      const lb = String(t.label || '');
+      if (/^\[기상/.test(lb)) continue;                                   // 기상·준비는 본사 지연 판단에서 제외
+      if (chainNext && /^\[현장 철수/.test(lb)) continue;
+      if (!t.moving && i === last + 1 && (last >= 0 || chainedIn) && /^\[(헤어|메인)/.test(lb)) continue;
+      return t;
+    }
+    return null;
   }
   function movingLate(s, today, nowMin) {
     const tl = Array.isArray(s && s.timeline) ? s.timeline : [];
@@ -2191,7 +2221,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const mv = tl.find(t => t.moving && !t.done);
       if (mv) lists.moving.push({ s, note: mv.label || '이동', time: mv.time });
       // 지연: 아직 안 끝난 첫 단계의 시간이 10분 넘게 지났는데 이동중/완료 표시가 없음
-      const next = tl.find(t => !t.done && !/^\[기상/.test(t.label || ''));   // 기상·준비는 본사 지연 판단에서 제외
+      const next = openStep(s, todaySchedules);   // 기상·준비·진행 중인 샵/현장·넘긴 앞 단계는 본사 지연 판단에서 제외
       const nm = next ? toMin(next.time) : null;
       const ml = movingLate(s, fmtDate(now), nowMin);   // 이동 중 도착 늦음 · 매니저 지연 보고
       if (ml) lists.late.push({ s, note: ml.note, late: ml.late });
@@ -2534,7 +2564,7 @@ document.addEventListener('DOMContentLoaded', () => {
         const title = sch.isSecret && !canView ? '대외비 일정' : (sch.title || '');
         const tl = (Array.isArray(sch.timeline) ? sch.timeline : []).filter(t => toMin(t.time) !== null);
         const st = toMin(sch.startTime), en = toMin(sch.endTime);
-        const firstOpen = tl.find(t => !t.done && !/^\[기상/.test(t.label || ''));
+        const firstOpen = openStep(sch, schedules);
         tl.forEach((t, i) => {
           const a0 = toMin(t.time); const nx = tl[i + 1] ? toMin(tl[i + 1].time) : st;
           const a1 = nx !== null && nx > a0 ? nx : a0 + 30;
@@ -2677,6 +2707,7 @@ document.addEventListener('DOMContentLoaded', () => {
       const tl = Array.isArray(sch.timeline) ? sch.timeline : [];
       const cur = tl.find(t => t.moving && !t.done) || tl.find(t => !t.done && !/^\[기상/.test(t.label || ''));
       const lastDone = [...tl].reverse().find(t => t.done);
+      const waitOn = openStep(sch, schedules);   // 12-18: 진행 중인 샵/현장·넘긴 앞 단계는 '응답 없음'으로 세지 않음
       let title = hide ? '대외비 일정' : (sch.title || '');
       let time = sch.startTime || '';
       let line = '', lineCls = '';
@@ -2690,7 +2721,8 @@ document.addEventListener('DOMContentLoaded', () => {
       } else if (cur) {
         const cm = toMin(cur.time);
         line = `${clean(cur.label) || '다음 단계'} ${cur.time || ''}`.trim();
-        if (cm !== null && isToday && !cur.moving && nowMin - cm >= thr) { line = `응답 없음 ${hqDurTxt(nowMin - cm)}`; lineCls = 'bad'; }
+        const wm = waitOn ? toMin(waitOn.time) : null;
+        if (wm !== null && isToday && !waitOn.moving && nowMin - wm >= thr) { line = `응답 없음 ${hqDurTxt(nowMin - wm)}`; lineCls = 'bad'; }
       }
       try { const ack = window.hqStore.ackState && window.hqStore.ackState(sch); if (ack && ack.pending && key !== 'done') { line = '시간 변경 · 확인 대기'; lineCls = 'warn'; } } catch (e) { }
       const late = lineCls === 'bad';
@@ -2754,12 +2786,13 @@ document.addEventListener('DOMContentLoaded', () => {
       const done = sch.status === '완료' || (tl.length && tl.every(t => t.done));
       const mv = tl.find(t => t.moving && !t.done);
       const next = tl.find(t => !t.done && !/^\[기상/.test(t.label || ''));
-      const nm = next ? toMin(next.time) : null;
+      const open = openStep(sch, schedules);   // 12-18: '미확인'은 본사가 실제로 기다리는 단계로만
+      const om = open ? toMin(open.time) : null;
       let place = hide ? '비공개 장소' : (String(sch.location || '장소 미정').replace(/\s*\([^)]*\)\s*$/, '').slice(0, 24));
       let line = '', cls = 'plan';
       if (done) { line = '완료'; cls = 'done'; }
       else if (mv) { line = '이동 중' + (mv.label ? ' · ' + clean(mv.label).slice(0, 14) : ''); cls = 'move'; }
-      else if (next && nm !== null && isToday && nowMin - nm >= thr) { line = `미확인 ${hqDurTxt(nowMin - nm)} · ${clean(next.label).slice(0, 12)}`; cls = 'late'; }
+      else if (open && om !== null && isToday && nowMin - om >= thr) { line = `미확인 ${hqDurTxt(nowMin - om)} · ${clean(open.label).slice(0, 12)}`; cls = 'late'; }
       else if (tl.some(t => t.done)) { const ld = [...tl].reverse().find(t => t.done); line = /샵|헤어|메이크업/.test(ld.label || '') ? '샵 진행 중' : '진행 중'; cls = 'live'; }
       else if (next) { line = `${next.time} ${clean(next.label).slice(0, 10)} 예정`; }
       const lat = Number(sch.lat || sch.locationLat), lng = Number(sch.lng || sch.locationLng);
@@ -3865,6 +3898,16 @@ document.addEventListener('DOMContentLoaded', () => {
       const pill = e.target.closest('.cal-event-pill');
       if (pill && pill.dataset.schId) {
         openScheduleDetailModal(pill.dataset.schId);
+        return;
+      }
+      // 월간 '+3개 더' → 그 날 하루 막대로 (예전엔 칸 누르기로 넘어가 '신규 일정 등록' 창이 열렸음. 12-19 점검)
+      const moreEl = e.target.closest('.mv2-more');
+      const moreCell = moreEl && moreEl.closest('.cal-cell');
+      if (moreCell && moreCell.dataset.date) {
+        const [my, mm, md] = moreCell.dataset.date.split('-').map(Number);
+        state.currentDate = new Date(my, mm - 1, md);
+        const dayTab = document.getElementById('btn-view-day');
+        if (dayTab) dayTab.click(); else { state.currentView = 'gantt'; renderCurrentView(); }
         return;
       }
       const cell = e.target.closest('.cal-cell');
