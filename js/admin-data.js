@@ -2000,7 +2000,9 @@ class HQDataStore {
     return fresh.map((st, i) => {
       const o = old[i];
       if (!o || kind(o) !== kind(st) || !(o.done || o.moving)) return st;
-      return { ...st, done: !!o.done, doneAt: o.doneAt || null, moving: !!o.moving };
+      // 12-19 (대표 결정 ②): 새 시각으로 바꾸되 실제로 누른 시각(출발·완료)은 그대로 들고 감 → 매니저 카드에 '실제 07:26 출발'
+      //   (전엔 movingAtIso·doneAtIso 가 빠져서 실제 출발 시각·이동 시간 학습·하루 끝 판단이 사라졌음)
+      return { ...st, done: !!o.done, doneAt: o.doneAt || null, moving: !!o.moving, movingAtIso: o.movingAtIso || null, doneAtIso: o.doneAtIso || null };
     });
   }
 

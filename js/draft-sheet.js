@@ -115,6 +115,8 @@
       [10, 20, 30].forEach(m => opts.push({ label: `${m}분 늦어요`, text: Drafts.late(s, m, p) }));
       if (late && ![10, 20, 30].includes(late)) opts.splice(1, 0, { label: `${late}분 늦어요`, text: Drafts.late(s, late, p) });
       opts.push({ label: '도착했어요', text: Drafts.arrive(s, p) });
+      // 12-19 (12/07·12/18 점검): 사고·고장으로 갓길에 선 매니저가 처음부터 쓰지 않게
+      if (Drafts.trouble) opts.push({ label: '차량 문제로 늦어요', text: Drafts.trouble(s, p) });
       // 늦는 분(late)과 같은 칩을 고름 (20·30분이면 '10분 늦어요'가 골라지던 문제)
       const pick = late ? Math.max(0, opts.findIndex(o => o.label === `${late}분 늦어요`)) : 0;
       this.open({ to: `${s.contactName || '현장 담당자'}${s.contactPhone ? ' · ' + s.contactPhone : ''}`, phone: s.contactPhone, options: opts, pick });

@@ -119,6 +119,10 @@
     late(s, min, p) {
       return `${this.hello(s && s.contactName)} ${this.me(p)}\n교통 상황으로 ${this.place(s)} 도착이 약 ${min}분 늦어질 것 같습니다. 최대한 서둘러 가겠습니다. 죄송합니다.`;
     },
+    /** 사고·고장 등 차량 문제로 늦을 때 */
+    trouble(s, p) {
+      return `${this.hello(s && s.contactName)} ${this.me(p)}\n이동 중 차량 문제로 ${this.place(s)} 도착이 늦어질 것 같습니다. 본사와 상황 정리 후 바로 다시 연락드리겠습니다.`;
+    },
     depart(s, eta, p) {
       return `${this.hello(s && s.contactName)} ${this.me(p)}\n지금 ${this.place(s)} 쪽으로 출발했습니다.${eta ? ` ${eta}쯤 도착 예정입니다.` : ''}`;
     },

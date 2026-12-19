@@ -563,7 +563,7 @@ const State = {
             const gapHours = Math.floor(gapMins / 60);
             const gapRemainMins = gapMins % 60;
             let gapText = gapHours > 0 ? `${gapHours}시간` : '';
-            if (gapRemainMins > 0) gapText += ` ${gapRemainMins}분`;
+            if (gapRemainMins > 0) gapText += `${gapText ? ' ' : ''}${gapRemainMins}분`;   // '( 30분)' 앞 빈칸 없이
 
             let gapLabel = `[대기/휴식] 다음 일정까지 ${gapText} 휴식`;
             if (gapMins >= 120) {
