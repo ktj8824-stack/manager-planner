@@ -751,9 +751,10 @@ const Home = {
     });
 
     // 실사용 2차 ①: 오늘 내 일정이 본사에서 모두 취소돼 '휴식' 칸만 남으면 → '끝났어요' 대신 '취소됐어요', 휴식 칸은 숨김
-    if (selDay === 'today' && uniqueEvents.length && uniqueEvents.every(e => e.stepCategory === 'rest')) {
+    //   12/15 정밀 점검: 그날 일정이 하나뿐이라 취소되면 남는 칸이 없어 화면이 통째로 비던 것 → 빈 경우에도 '취소됐어요' (다른 날짜도)
+    if ((selDay === 'today' || !uniqueEvents.length) && uniqueEvents.every(e => e.stepCategory === 'rest')) {
       try {
-        const t = new Date();
+        const t = new Date(this.selectedDate || new Date());
         const ymd = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
         const me = window.SupabaseClient?.currentUser?.id;
         const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -761,7 +762,7 @@ const Home = {
           .filter(s => s && s.date === ymd && ['취소', 'cancelled'].includes(s.status) && (!me || !s.managerId || s.managerId === me));
         if (cx.length) {
           const names = cx.slice(0, 2).map(s => `${esc(String(s.title || '').replace(/^[🎬🔒📌🏁\s]+/g, ''))} ${esc(s.startTime || '')}`).join(' · ') + (cx.length > 2 ? ` 외 ${cx.length - 2}개` : '');
-          html += `<div class="home-note cancel">오늘 일정이 취소됐어요<small>${names}</small></div>`;
+          html += `<div class="home-note cancel">${selDay === 'today' ? '오늘' : `${t.getMonth() + 1}/${t.getDate()}`} 일정이 취소됐어요<small>${names}</small></div>`;
           uniqueEvents.length = 0;
         }
       } catch (e) { }
