@@ -31,6 +31,8 @@ function isDepartureSchedule(s) {
   if (!s) return false;
   // 등록 창 칩(✈️ 비행기 탑승 / 🎤 현지 일정)으로 고른 값이 있으면 그게 먼저 (11-18)
   //  서버에는 열이 없어 departure_info(JSON) 안에 같이 넣어 둠 → 다시 받아와도 남음
+  // 12/20 정밀 점검: 제목·장소에 '국내선'이라고 쓴 일정은 분류·칩과 상관없이 국내선(50분) — '해외 투어' 분류로 고르면 150분이 되던 것
+  if (/국내선/.test(`${s.title || ''} ${s.location || ''} ${s.locationAddress || ''}`) && !/국제선/.test(`${s.title || ''} ${s.location || ''} ${s.locationAddress || ''}`)) return false;
   const fl = typeof s.flight === 'boolean' ? s.flight : (s.departure && typeof s.departure === 'object' && typeof s.departure.flight === 'boolean' ? s.departure.flight : null);
   if (fl === true) return true;
   if (fl === false) return false;
