@@ -929,10 +929,11 @@ const Home = {
             }
           } catch (e) { nextDayLine = ''; }
         }
+        // 12-17 점검: 이동 단계는 다음에 누를 버튼만 파랗게 — 출발 전엔 [출발], 이동중이면 [도착] (전엔 출발 전에도 [도착]이 파래서 습관적으로 도착을 누름)
         const ncActs = canAct ? `<div class="nc-acts">
               ${nowDay === 'future' ? `<div class="nc-wait">일정 당일에 출발·도착을 누를 수 있어요</div>` : nowDay === 'past' ? `<button type="button" onclick="Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '완료')" class="nc-btn pri" style="${SB}">완료</button>` : `
-              ${isDrive ? `<button type="button" onclick="Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '이동중')" class="nc-btn ${nowEv.moving ? 'moving' : ''}" style="${SB}">${nowEv.moving ? '● 이동중' : '출발'}</button>` : ''}
-              <button type="button" onclick="${isDrive ? `Home.arriveStep(${escJs(nowEv.hqScheduleId)}, ${idx}, ${escJs(name)})` : `Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '완료')`}" class="nc-btn pri" style="${SB}">${isDrive ? '도착' : '완료'}</button>
+              ${isDrive ? `<button type="button" onclick="Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '이동중')" class="nc-btn ${nowEv.moving ? 'moving' : 'pri'}" style="${SB}">${nowEv.moving ? '● 이동중' : '출발'}</button>` : ''}
+              <button type="button" onclick="${isDrive ? `Home.arriveStep(${escJs(nowEv.hqScheduleId)}, ${idx}, ${escJs(name)})` : `Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '완료')`}" class="nc-btn${isDrive && !nowEv.moving ? '' : ' pri'}" style="${SB}">${isDrive ? '도착' : '완료'}</button>
               `}
             </div>` : '';
         const ncNavs = dest ? `<div class="nc-navs">
