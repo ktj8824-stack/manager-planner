@@ -854,7 +854,10 @@ const Home = {
         const d = this.selectedDate;
         html += `<div class="home-note">지난 일정이에요 · ${d.getMonth() + 1}/${d.getDate()}(${U.DAYS[d.getDay()]}) — 기록으로 흐리게 보여요</div>`;
       } else if (uniqueEvents.length && !nowEv) {
-        html += `<div class="home-note ok">오늘 일정이 모두 끝났어요. 수고하셨습니다.${this._tomorrowLine()}</div>`;
+        // 12-21 실사용 점검: 자정 넘어 끝난 날(전날 화면)은 '오늘'이 아니라 그 날짜로 (새벽 3시 숙소 도착 매니저가 '오늘 일정'·'내일 12/31'을 봄)
+        const sdE = this.selectedDate, nwE = new Date();
+        const prevDayE = new Date(sdE.getFullYear(), sdE.getMonth(), sdE.getDate()) < new Date(nwE.getFullYear(), nwE.getMonth(), nwE.getDate());
+        html += `<div class="home-note ok">${prevDayE ? `${sdE.getMonth() + 1}/${sdE.getDate()}(${U.DAYS[sdE.getDay()]})` : '오늘'} 일정이 모두 끝났어요. 수고하셨습니다.${this._tomorrowLine()}</div>`;
       } else if (nowEv) {
         const raw = String(nowEv.title || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
         const bm = raw.match(/^\[([^\]]+)\]\s*(.*)$/);
@@ -1494,7 +1497,10 @@ const Home = {
       const strip = (l) => String(l || '').replace(/^\[[^\]]+\]\s*/, '');
       const from = dep ? ((strip(dep.label).match(/^(.+?)\s*(픽업|출발)/) || [])[1] || '').replace(/^현장\(.*$/, '') : '';
       const to = first.shop && first.shop.needed && first.shop.name ? first.shop.name : String(first.location || '').replace(/\s*\([^)]*\)\s*$/, '');
-      const head = [`<b>내일 ${t.getMonth() + 1}/${t.getDate()}(${U.DAYS[t.getDay()]})</b>`, wake ? `기상 ${e(String(wake.time).slice(0, 5))}` : '',
+      // 자정이 지나 이미 그 날이면 '내일'이 아니라 '오늘' (12-21 실사용 점검)
+      const nw = new Date();
+      const dayWord = (t.getFullYear() === nw.getFullYear() && t.getMonth() === nw.getMonth() && t.getDate() === nw.getDate()) ? '오늘' : '내일';
+      const head = [`<b>${dayWord} ${t.getMonth() + 1}/${t.getDate()}(${U.DAYS[t.getDay()]})</b>`, wake ? `기상 ${e(String(wake.time).slice(0, 5))}` : '',
         dep ? `<b>${e(String(dep.time).slice(0, 5))} ${from ? e(from) + ' ' : ''}출발</b>${to ? ' → ' + e(to) : ''}` : ''].filter(Boolean).join(' · ');
       const sub = `${e(String(first.startTime).slice(0, 5))} ${first.isSecret ? '비공개 일정' : e(String(first.title || '').replace(/^[🎬🔒📌🏁\s]+/g, ''))}${list.length > 1 ? ` 외 ${list.length - 1}개` : ''}`;
       return `<span class="home-tmr" style="display:block; margin-top:8px; padding:8px 10px; background:#fff; border-radius:10px; text-align:left; font-size:14px; font-weight:600; color:#1d2330; line-height:1.5;">${head}<br><span style="font-weight:500; color:#5B616E;">${sub}</span></span>`;
