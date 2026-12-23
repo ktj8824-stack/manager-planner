@@ -25,7 +25,7 @@ const { autoAsk, asked } = require('./_ask-auto.cjs');
   R.enterKeepsOpen = await p.evaluate(() => !!document.getElementById('exp-form'));
   await p.tap('#exp-save'); await p.waitForTimeout(600);
   await p.tap('.exp-add'); await p.waitForTimeout(400);
-  await p.fill('#exp-amount', '3000'); await p.tap('#exp-save'); await p.waitForTimeout(600);
+  await p.tap('.exp-cat-pick [data-c="parking"]'); await p.fill('#exp-amount', '3000'); await p.tap('#exp-save'); await p.waitForTimeout(600);
   R.total = await p.evaluate(() => document.querySelector('.exp-total-amt').innerText);
   R.cats = await p.evaluate(() => document.querySelector('.exp-cats').innerText.replace(/\s+/g, ' '));
   R.noXss = await p.evaluate(() => !document.querySelector('.exp-list img') && document.querySelector('.exp-list').innerText.includes('<img'));

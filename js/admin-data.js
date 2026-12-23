@@ -31,6 +31,8 @@ function isDepartureSchedule(s) {
   if (!s) return false;
   // 등록 창 칩(✈️ 비행기 탑승 / 🎤 현지 일정)으로 고른 값이 있으면 그게 먼저 (11-18)
   //  서버에는 열이 없어 departure_info(JSON) 안에 같이 넣어 둠 → 다시 받아와도 남음
+  // 12/20 정밀 점검: 제목·장소에 '국내선'이라고 쓴 일정은 분류·칩과 상관없이 국내선(50분) — '해외 투어' 분류로 고르면 150분이 되던 것
+  if (/국내선/.test(`${s.title || ''} ${s.location || ''} ${s.locationAddress || ''}`) && !/국제선/.test(`${s.title || ''} ${s.location || ''} ${s.locationAddress || ''}`)) return false;
   const fl = typeof s.flight === 'boolean' ? s.flight : (s.departure && typeof s.departure === 'object' && typeof s.departure.flight === 'boolean' ? s.departure.flight : null);
   if (fl === true) return true;
   if (fl === false) return false;
@@ -54,7 +56,11 @@ function domesticText(txt) {
 const DOMESTIC_ARRIVE_MIN = 50;
 function isDomesticFlight(s) {
   if (!s || isDepartureSchedule(s)) return false;
-  return domesticText(`${s.title || ''} ${s.location || ''} ${s.locationAddress || ''}`);
+  const txt = `${s.title || ''} ${s.location || ''} ${s.locationAddress || ''}`;
+  // 12/21 정밀 점검: 김포 '도착 마중'처럼 공항에 아티스트를 마중 가는 일정은 비행기를 타지 않으니 보통 일정(10분 전)
+  //  국제선 마중(isDepartureSchedule)과 같은 규칙 — 전에는 국내선 글자만 보고 50분 전 도착으로 잡았음
+  if (/입국|귀국|도착\s*마중|마중/.test(txt) && !/출국|탑승|귀국\s*편|출발\s*편/.test(txt)) return false;
+  return domesticText(txt);
 }
 function arriveBufferFor(s) {
   const base = Number(localStorage.getItem('bp_buffer_wait') !== null ? localStorage.getItem('bp_buffer_wait') : 10);
@@ -2439,8 +2445,8 @@ class HQDataStore {
       const restShopToMain = restStopMin(travelShopToMain);
       const totalShopToMain = travelShopToMain + travelBuffer + restShopToMain;
 
-      const shopDepartMinutes = targetArriveMinutes - totalShopToMain;
-      const shopArriveMinutes = shopDepartMinutes - shopDuration;
+      let shopDepartMinutes = targetArriveMinutes - totalShopToMain;
+      let shopArriveMinutes = shopDepartMinutes - shopDuration;
 
       // 2. [숙소/출발지 ➡️ 헤메샵] 해당 날짜/아침 시간대 이동 소요시간 정밀 예측
       const travelDepartToShopInfo = await this.getTravelDuration(departureAddress, shopAddress, 20, dayOf(shopArriveMinutes), fmt(shopArriveMinutes));
@@ -2448,7 +2454,12 @@ class HQDataStore {
       const restDepartToShop = restStopMin(travelDepartToShop);
       const totalDepartToShop = travelDepartToShop + travelBuffer + restDepartToShop;
 
-      const departMinutes = shopArriveMinutes - totalDepartToShop;
+      // 12/22 정밀 점검: 샵을 거쳐 '이어서 출발'하는 일정도 앞 일정이 끝나기 전에는 못 나감 (샵 미경유와 같은 규칙)
+      //   예전엔 앞 라디오(10~11시) 중인 10:01에 출발·10:57 샵 도착으로 잡히고 경고도 없었음 → 앞 일정 끝에 출발, 뒤 단계도 같이 밀고 '몇 분 늦음'
+      const shopHeld = holdChainDepart(shopArriveMinutes - totalDepartToShop, schedule, typeof this.getSchedules === 'function' ? this.getSchedules() : [], targetArriveMinutes, fmt);
+      const shopLate = shopHeld.departMinutes - (shopArriveMinutes - totalDepartToShop);
+      shopArriveMinutes += shopLate; shopDepartMinutes += shopLate;
+      const departMinutes = shopHeld.departMinutes;
 
       timeline.push({
         time: fmt(departMinutes), dayOffset: Math.floor((departMinutes) / 1440),
@@ -2467,7 +2478,7 @@ class HQDataStore {
       timeline.push({
         time: fmt(shopDepartMinutes), dayOffset: Math.floor((shopDepartMinutes) / 1440),
         label: `[현장 이동] 현장(${schedule.location || '행사장'})으로 출발`,
-        desc: `이동 약 ${travelShopToMain}분 + 버퍼 ${travelBuffer}분${restShopToMain ? ` + 휴게소 ${restShopToMain}분` : ''} 배정 (예상 소요 약 ${travelShopToMain + travelBuffer + restShopToMain}분 · ${travelShopToMainInfo.note})`,
+        desc: `이동 약 ${travelShopToMain}분 + 버퍼 ${travelBuffer}분${restShopToMain ? ` + 휴게소 ${restShopToMain}분` : ''} 배정 (예상 소요 약 ${travelShopToMain + travelBuffer + restShopToMain}분 · ${travelShopToMainInfo.note})${shopHeld.note}`,
         done: false
       });
     } else if (samePlace(departureAddress, mainLocation) || samePlace(departureAddress, `${schedule.locationAddress || ''} ${schedule.location || ''}`)) {
@@ -2535,12 +2546,16 @@ class HQDataStore {
       const travelShopToMain = roughTravelMin(shopText, `${schedule.locationAddress || ''} ${schedule.location || ''}`, 20).minutes;
       const restShopToMain = restStopMin(travelShopToMain);
       const totalShopToMain = travelShopToMain + travelBuffer + restShopToMain;
-      const shopDepartMinutes = targetArriveMinutes - totalShopToMain;
-      const shopArriveMinutes = shopDepartMinutes - shopDuration;
+      let shopDepartMinutes = targetArriveMinutes - totalShopToMain;
+      let shopArriveMinutes = shopDepartMinutes - shopDuration;
       const travelDepartToShop = roughTravelMin((schedule.departure && (schedule.departure.address || schedule.departure.place)) || '', shopText, 15).minutes;
       const restDepartToShop = restStopMin(travelDepartToShop);
       const totalDepartToShop = travelDepartToShop + travelBuffer + restDepartToShop;
-      const departMinutes = shopArriveMinutes - totalDepartToShop;
+      // 12/22 정밀 점검: 샵 경유 '이어서 출발'도 앞 일정 끝 전에는 못 나감 (위 비동기 계산과 같게)
+      const shopHeld = holdChainDepart(shopArriveMinutes - totalDepartToShop, schedule, typeof this.getSchedules === 'function' ? this.getSchedules() : [], targetArriveMinutes, fmt);
+      const shopLate = shopHeld.departMinutes - (shopArriveMinutes - totalDepartToShop);
+      shopArriveMinutes += shopLate; shopDepartMinutes += shopLate;
+      const departMinutes = shopHeld.departMinutes;
 
       timeline.push({
         time: fmt(departMinutes), dayOffset: Math.floor((departMinutes) / 1440),
@@ -2557,7 +2572,7 @@ class HQDataStore {
       timeline.push({
         time: fmt(shopDepartMinutes), dayOffset: Math.floor((shopDepartMinutes) / 1440),
         label: `[현장 이동] 현장(${schedule.location || '행사장'})으로 출발`,
-        desc: `이동 약 ${travelShopToMain}분 + 버퍼 ${travelBuffer}분${restShopToMain ? ` + 휴게소 ${restShopToMain}분` : ''} 배정 (예상 소요 약 ${travelShopToMain + travelBuffer + restShopToMain}분 · 임시 추정, 동선 다시 계산 필요)`,
+        desc: `이동 약 ${travelShopToMain}분 + 버퍼 ${travelBuffer}분${restShopToMain ? ` + 휴게소 ${restShopToMain}분` : ''} 배정 (예상 소요 약 ${travelShopToMain + travelBuffer + restShopToMain}분 · 임시 추정, 동선 다시 계산 필요)${shopHeld.note}`,
         done: false
       });
     } else if (samePlace((schedule.departure && (schedule.departure.address || schedule.departure.place)) || '', `${schedule.locationAddress || ''} ${schedule.location || ''}`)) {

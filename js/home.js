@@ -316,8 +316,12 @@ const Home = {
     const now = new Date(); const s = this._overnightSch(now); if (!s) return '';
     const sd = this.selectedDate; const y = new Date(now); y.setDate(y.getDate() - 1);
     if (!(sd.getFullYear() === y.getFullYear() && sd.getMonth() === y.getMonth() && sd.getDate() === y.getDate())) return '';
+    const nm = s.isSecret ? '비공개 일정' : (s.title || '전날 일정'), endHm = String(s.endTime || '').slice(0, 5), md = `${y.getMonth() + 1}/${y.getDate()}`;
+    const em = /^(\d{1,2}):(\d{2})/.exec(endHm);
+    const ended = !!em && now.getHours() * 60 + now.getMinutes() >= +em[1] * 60 + +em[2];   // 끝난 뒤(철수 전)에는 '진행 중'이라고 하지 않음 (12-24)
+    const txt = ended ? `${endHm}에 끝난 ${md} 일정을 보여 드려요 · ${nm}` : `${nm}(~${endHm})이 아직 진행 중이라 ${md} 일정을 보여 드려요`;
     return `<div class="home-note" style="display:flex; align-items:center; gap:8px; margin:0 0 10px; padding:10px 12px; border-radius:12px; background:#EEF0FD; color:#2B338F; font-size:14px; font-weight:700;">
-      <span style="flex:1; line-height:1.4; word-break:keep-all;">🌙 ${esc(s.isSecret ? '비공개 일정' : (s.title || '전날 일정'))}(~${esc(String(s.endTime || '').slice(0, 5))})이 아직 진행 중이라 ${y.getMonth() + 1}/${y.getDate()} 일정을 보여 드려요</span>
+      <span style="flex:1; line-height:1.4; word-break:keep-all;">🌙 ${esc(txt)}</span>
       <button type="button" onclick="const d=new Date(); Home.selectDate(d.getFullYear(), d.getMonth(), d.getDate());" style="flex-shrink:0; min-height:36px; padding:0 10px; border:1px solid #C7CCF5; border-radius:8px; background:#fff; color:#2B338F; font-size:13px; font-weight:800;">오늘 보기</button>
     </div>`;
   },
@@ -520,19 +524,22 @@ const Home = {
     html += this.renderPushCard();
 
     if (events.length === 0 && rawSchedules.length === 0) {
+      // 12/23 정밀 점검: 본사가 취소한 일정은 세지 않음 (취소된 것만 있는 날 '1건 있어요 · 본사 전체 보기'로 보내던 것)
       // 소속 매니저가 '내 일정'으로 볼 때 내 일정은 없어도, 담당 아티스트·회사 일정이 있으면 알려 주고 바로 '본사 전체'로 (12-22)
       if (companyMgr && scope === 'mine') {
         let ids = []; try { ids = JSON.parse(assignedJson || '[]') || []; } catch (e) { }
         const a = this.artistFilter;
-        const dayAll = (State.getSchedulesForDate(y, m, d) || []).filter(s => !(a && a !== 'ALL' && s.artistId && s.artistId !== 'ALL' && s.artistId !== a && !(Array.isArray(s.artistIds) && s.artistIds.includes(a))));
+        const dayAll = (State.getSchedulesForDate(y, m, d) || []).filter(s => s && !['취소', 'cancelled'].includes(s.status)).filter(s => !(a && a !== 'ALL' && s.artistId && s.artistId !== 'ALL' && s.artistId !== a && !(Array.isArray(s.artistIds) && s.artistIds.includes(a))));
         const isMine = (s) => s.artistId === 'ALL' || ids.includes(s.artistId) || (Array.isArray(s.artistIds) && s.artistIds.some(x => ids.includes(x)));
         const myArtCnt = dayAll.filter(isMine).length;
         if (dayAll.length) {
           const msg = myArtCnt ? `내 담당 아티스트 일정이 ${myArtCnt}건 있어요` : `회사 일정이 ${dayAll.length}건 있어요`;
+          const names = [...new Set((myArtCnt ? dayAll.filter(isMine) : dayAll).map(s => s.managerName).filter(Boolean))];
+          const who = names.length ? `${names.slice(0, 2).join(', ')}${names.length > 2 ? ` 외 ${names.length - 2}명` : ''} 담당이에요.` : '다른 매니저가 맡은 일정이에요.';
           html += `
         <div class="tl-empty">
           <b>이 날은 내 일정이 없어요.</b>
-          <span>${msg}. 다른 매니저가 맡은 일정이에요.</span>
+          <span>${msg}. ${esc(who)}</span>
           <button type="button" onclick="Home.setScope('all')">본사 전체 일정 보기</button>
         </div>
       `;
@@ -874,7 +881,10 @@ const Home = {
         const d = this.selectedDate;
         html += `<div class="home-note">지난 일정이에요 · ${d.getMonth() + 1}/${d.getDate()}(${U.DAYS[d.getDay()]}) — 기록으로 흐리게 보여요</div>`;
       } else if (uniqueEvents.length && !nowEv) {
-        html += `<div class="home-note ok">오늘 일정이 모두 끝났어요. 수고하셨습니다.${this._tomorrowLine()}</div>`;
+        // 12-21 실사용 점검: 자정 넘어 끝난 날(전날 화면)은 '오늘'이 아니라 그 날짜로 (새벽 3시 숙소 도착 매니저가 '오늘 일정'·'내일 12/31'을 봄)
+        const sdE = this.selectedDate, nwE = new Date();
+        const prevDayE = new Date(sdE.getFullYear(), sdE.getMonth(), sdE.getDate()) < new Date(nwE.getFullYear(), nwE.getMonth(), nwE.getDate());
+        html += `<div class="home-note ok">${prevDayE ? `${sdE.getMonth() + 1}/${sdE.getDate()}(${U.DAYS[sdE.getDay()]})` : '오늘'} 일정이 모두 끝났어요. 수고하셨습니다.${this._tomorrowLine()}</div>`;
       } else if (nowEv) {
         const raw = String(nowEv.title || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
         const bm = raw.match(/^\[([^\]]+)\]\s*(.*)$/);
@@ -992,7 +1002,8 @@ const Home = {
         }
         // 12-19 (12/18 점검 적용): 이동 카드 한 줄 — 본사가 시각을 바꾼 뒤에도 '실제 07:26 출발'(대표 결정 ②),
         //   이동 중이면 '도착 목표 13:50 · 가요대전 리허설 14:00' (정체 중 휴게소·신호에서 연 매니저가 맞는지 바로 봄)
-        let driveLine = '';
+        let driveLine = '', driveLate = '';
+        const others = canAct ? this._othersMgr(nowEv.hqScheduleId) : '';
         if (isDrive && canAct) {
           try {
             const hs0 = window.hqStore?.getSchedules().find(s => s.id === nowEv.hqScheduleId);
@@ -1007,12 +1018,20 @@ const Home = {
               const tgt = (main && (/분 전\((\d{1,2}:\d{2})\)/.exec(String(nx0.desc || '')) || [])[1]) || String(nx0.time).slice(0, 5);
               const nm0 = String(nx0.label || '').replace(/^\[[^\]]+\]\s*/, '').replace(/\s*\([^()]*\)\s*/g, ' ').trim().slice(0, 18);
               parts.push(`도착 목표 ${tgt}${main ? ` · ${nm0} ${String(nx0.time).slice(0, 5)}` : ''}`);
+              // 12-24: 실제 출발 + 이동(+휴게소) 시간이 도착 목표를 넘거나, 이미 목표가 지났으면 '도착 예상 약 18:12 · 22분 늦음'
+              const tm = /^(\d{1,2}):(\d{2})/.exec(tgt), at = Date.parse(st0.movingAtIso || '');
+              if (tm && at) {
+                const dsc = String(st0.desc || ''), mv = /이동 약 (\d+)분/.exec(dsc), rs = /휴게소 (\d+)분/.exec(dsc);
+                const est = new Date(Math.max(Date.now(), mv ? at + (+mv[1] + (rs ? +rs[1] : 0)) * 60000 : 0));
+                const lateBy = ((est.getHours() * 60 + est.getMinutes() - (+tm[1] * 60 + +tm[2])) % 1440 + 2160) % 1440 - 720;
+                if (lateBy > 0) driveLate = `도착 예상 약 ${hmOf(est)} · ${lateBy >= 60 ? `${Math.floor(lateBy / 60)}시간${lateBy % 60 ? ` ${lateBy % 60}분` : ''}` : `${lateBy}분`} 늦음`;
+              }
             }
             driveLine = parts.join(' · ');
-          } catch (e) { driveLine = ''; }
+          } catch (e) { driveLine = ''; driveLate = ''; }
         }
         // 12-17 점검: 이동 단계는 다음에 누를 버튼만 파랗게 — 출발 전엔 [출발], 이동중이면 [도착] (전엔 출발 전에도 [도착]이 파래서 습관적으로 도착을 누름)
-        const ncActs = canAct ? `<div class="nc-acts">
+        const ncActs = others ? `<div class="nc-acts"><div class="nc-wait">${esc(others)} 담당 일정이에요</div></div>` : canAct ? `<div class="nc-acts">
               ${nowDay === 'future' ? `<div class="nc-wait">일정 당일에 출발·도착을 누를 수 있어요</div>` : nowDay === 'past' ? `<button type="button" onclick="Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '완료')" class="nc-btn pri" style="${SB}">완료</button>` : `
               ${isDrive ? `<button type="button" onclick="Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '이동중')" class="nc-btn ${nowEv.moving ? 'moving' : 'pri'}" style="${SB}">${nowEv.moving ? '● 이동중' : '출발'}</button>` : ''}
               <button type="button" onclick="${isDrive ? `Home.arriveStep(${escJs(nowEv.hqScheduleId)}, ${idx}, ${escJs(name)})` : `Home.setHQRouteStatus(${escJs(nowEv.hqScheduleId)}, ${idx}, '완료')`}" class="nc-btn${isDrive && !nowEv.moving ? '' : ' pri'}" style="${SB}">${isDrive ? '도착' : '완료'}</button>
@@ -1030,7 +1049,7 @@ const Home = {
             </div>
             <div class="nc-main">
               <span class="nc-time">${dayTag ? `<small>${esc(dayTag)}</small>` : ''}${esc(nowEv.time || '')}</span>
-              <span class="nc-info"><b class="nc-name">${esc(shortName)}</b>${nextDayLine ? `<span class="nc-nextday">${esc(nextDayLine)}</span>` : ''}${dest ? `<span class="nc-dest">${esc(dest)}</span>` : ''}${driveLine ? `<span class="nc-target" style="display:block; margin-top:4px; font-size:13.5px; font-weight:700; color:#3B45C4;">${esc(driveLine)}</span>` : ''}${vehLine ? `<span class="nc-veh">🚗 ${esc(vehLine)}</span>` : ''}</span>
+              <span class="nc-info"><b class="nc-name">${esc(shortName)}</b>${nextDayLine ? `<span class="nc-nextday">${esc(nextDayLine)}</span>` : ''}${dest ? `<span class="nc-dest">${esc(dest)}</span>` : ''}${driveLine ? `<span class="nc-target" style="display:block; margin-top:4px; font-size:13.5px; font-weight:700; color:#3B45C4;">${esc(driveLine)}</span>` : ''}${driveLate ? `<span class="nc-latearr" style="display:block; margin-top:2px; font-size:14px; font-weight:800; color:#B42318;">${esc(driveLate)}</span>` : ''}${vehLine ? `<span class="nc-veh">🚗 ${esc(vehLine)}</span>` : ''}</span>
             </div>
             ${dest ? `<div data-venue="${esc(dest)}" data-venue-compact style="margin:-4px 0 0;"></div>` : ''}
             ${inProg ? `<div class="nc-endline">${esc(inProg.endHm)} 끝${inProg.next ? ` · 다음 출발 ${esc(inProg.next)}` : ''}</div>
@@ -1039,7 +1058,7 @@ const Home = {
           </section>`;
         nowShown = nowEv;   // 카드가 다 만들어진 뒤에만 아래 목록에서 뺌
         if (prepShown) {
-          const pp = prepShown, pAct = pp.isHQ && pp.hqScheduleId && nowDay !== 'future';
+          const pp = prepShown, pAct = pp.isHQ && pp.hqScheduleId && nowDay !== 'future' && !this._othersMgr(pp.hqScheduleId);
           const pState = pp.done ? '완료' : evAt(pp) <= Date.now() ? '지남' : '';
           html += `<div class="home-note prep-fold" style="display:flex; align-items:center; gap:8px; margin-top:-6px; padding:8px 12px;">
             <span style="flex:1;">${pp._stale ? (() => { const sc = window.hqStore?.getSchedules().find(x => x.id === pp.hqScheduleId); return `${esc((sc && sc.title) || plain(pp))}${sc && sc.endTime ? ' · ' + esc(String(sc.endTime).slice(0, 5)) + ' 끝' : ''} · 완료 안 함`; })() : `기상·준비 ${esc(pp.time || '')}${pState ? ' · ' + pState : ''}`}</span>
@@ -1180,6 +1199,7 @@ const Home = {
           canShare = !!shSch && !shSch.isSecret;
         }
       } catch (e) { canShare = false; }
+      const stepOthers = isHQ && ev.hqScheduleId ? this._othersMgr(ev.hqScheduleId) : '';
       html += `
         <div id="route-step-${esc(ev.hqScheduleId || '')}-${esc(ev.timelineIdx ?? idx)}" class="rs${ev._day === 'past' ? ' step-past' : ''} ${stCls}">
           <div class="rs-time">
@@ -1197,7 +1217,7 @@ const Home = {
             ${venuePlace && !ev.isSecretHidden ? `<div data-venue="${esc(venuePlace)}"></div>` : ''}
             ${(isHQ && ev.hqScheduleId) || isDriveStep || canShare ? `<div class="rs-acts">
               ${isHQ && ev.hqScheduleId && dayState === 'future' ? '<span class="rs-wait">당일에 표시</span>' : ''}
-              ${isHQ && ev.hqScheduleId && dayState !== 'future' ? `
+              ${stepOthers && dayState !== 'future' ? `<span class="rs-wait">${esc(stepOthers)} 담당</span>` : isHQ && ev.hqScheduleId && dayState !== 'future' ? `
                 ${isDriveStep && dayState === 'today' ? `<button type="button" class="rs-btn${isMoving ? ' on-move' : ''}" onclick="Home.setHQRouteStatus(${escJs(ev.hqScheduleId)}, ${ev.timelineIdx}, '이동중')">${isMoving ? '● 이동중' : '출발'}</button>` : ''}
                 <button type="button" class="rs-btn${isDone ? ' on-done' : ''}" onclick="Home.setHQRouteStatus(${escJs(ev.hqScheduleId)}, ${ev.timelineIdx}, '완료')">${isDriveStep && !isDone ? '도착' : '완료'}</button>` : ''}
               ${isDriveStep ? `<span class="rs-navs">
@@ -1514,7 +1534,10 @@ const Home = {
       const strip = (l) => String(l || '').replace(/^\[[^\]]+\]\s*/, '');
       const from = dep ? ((strip(dep.label).match(/^(.+?)\s*(픽업|출발)/) || [])[1] || '').replace(/^현장\(.*$/, '') : '';
       const to = first.shop && first.shop.needed && first.shop.name ? first.shop.name : String(first.location || '').replace(/\s*\([^)]*\)\s*$/, '');
-      const head = [`<b>내일 ${t.getMonth() + 1}/${t.getDate()}(${U.DAYS[t.getDay()]})</b>`, wake ? `기상 ${e(String(wake.time).slice(0, 5))}` : '',
+      // 자정이 지나 이미 그 날이면 '내일'이 아니라 '오늘' (12-21 실사용 점검)
+      const nw = new Date();
+      const dayWord = (t.getFullYear() === nw.getFullYear() && t.getMonth() === nw.getMonth() && t.getDate() === nw.getDate()) ? '오늘' : '내일';
+      const head = [`<b>${dayWord} ${t.getMonth() + 1}/${t.getDate()}(${U.DAYS[t.getDay()]})</b>`, wake ? `기상 ${e(String(wake.time).slice(0, 5))}` : '',
         dep ? `<b>${e(String(dep.time).slice(0, 5))} ${from ? e(from) + ' ' : ''}출발</b>${to ? ' → ' + e(to) : ''}` : ''].filter(Boolean).join(' · ');
       const sub = `${e(String(first.startTime).slice(0, 5))} ${first.isSecret ? '비공개 일정' : e(String(first.title || '').replace(/^[🎬🔒📌🏁\s]+/g, ''))}${list.length > 1 ? ` 외 ${list.length - 1}개` : ''}`;
       return `<span class="home-tmr" style="display:block; margin-top:8px; padding:8px 10px; background:#fff; border-radius:10px; text-align:left; font-size:14px; font-weight:600; color:#1d2330; line-height:1.5;">${head}<br><span style="font-weight:500; color:#5B616E;">${sub}</span></span>`;
@@ -1839,7 +1862,7 @@ const Home = {
               <input type="text" id="m-sch-addr" value="${esc(v.addr)}" placeholder="예: 서울 마포구 상암산로 82" style="${I}" />
               <div id="m-sch-venue"></div></div>
             <div><label style="${L}">출발지 (숙소·사옥 등)</label>
-              <input type="text" id="m-sch-dep" value="${esc(v.dep)}" data-default="${esc(dep)}" placeholder="예: 청담동 숙소 (비우면 미정)" style="${I}" />
+              <input type="text" id="m-sch-dep" value="${esc(v.dep)}" data-default="${esc(dep)}" placeholder="예: 청담동 숙소 (비우면 미정)" onfocus="const t = this; setTimeout(() => { try { t.setSelectionRange(0, t.value.length); } catch (e) { } }, 0)" style="${I}" />
               <div id="m-sch-chain-hint" style="display:none; font-size:12px; color:#2B338F; margin-top:4px; font-weight:700;"></div>
               <div style="font-size:12px; color:#5B616E; margin-top:4px;">출발 시간을 이 주소 기준으로 계산해요. 다음 등록 때 자동으로 채워져요.</div></div>
           </div>
@@ -1933,7 +1956,19 @@ const Home = {
       && s.endTime >= s.startTime && s.endTime <= start
       && ((managerId && s.managerId === managerId) || (artistId && artistId !== 'ALL' && (s.artistId === artistId || (Array.isArray(s.artistIds) && s.artistIds.includes(artistId))))));
     list.sort((a, b) => String(b.endTime).localeCompare(String(a.endTime)));
+    // 대표 결정(12-24): 바로 앞이 출국(비행기 탑승) 배웅이면 이어서 출발하지 않음 — 배웅 뒤엔 복귀하니 공항이 출발지가 아님
+    if (list[0] && typeof isDepartureSchedule === 'function' && isDepartureSchedule(list[0])) return null;
     return list[0] || null;
+  },
+  // 대표 결정(12-24): 소속 매니저가 [본사 전체]로 보는 남의 일정이면 담당 이름 (내 일정·본사·개인 매니저는 '')
+  //  → 출발·도착·완료 버튼 대신 'OOO 담당'만 보여 실수로 남의 기록을 바꾸지 않게
+  _othersMgr(hqId) {
+    try {
+      if ((localStorage.getItem('bp_user_role') || 'manager') !== 'manager' || (typeof Plan !== 'undefined' && Plan.isIndie())) return '';
+      const me = localStorage.getItem('bp_manager_id');
+      const s = (window.hqStore?.getSchedules?.() || []).find(x => x && x.id === hqId);
+      return me && s && s.managerId && s.managerId !== me ? (s.managerName || '다른 매니저') : '';
+    } catch (e) { return ''; }
   },
   _chainFromForm() {
     const g = (id) => document.getElementById(id);
@@ -2272,7 +2307,8 @@ const Home = {
       }
       App.closeModal();
       const diff = editId ? this._lastChange : null; this._lastChange = null;
-      if (diff) Ask.alert(`✅ 일정을 수정했어요\n${diff}`, { okLabel: '확인' });
+      const gone = this._departGone(schData.id);
+      if (diff || gone) Ask.alert([editId ? '✅ 일정을 수정했어요' : '✅ 일정이 등록됐어요', gone, diff].filter(Boolean).join('\n'), { okLabel: '확인' });
       else U.toast(editId ? '✅ 일정을 수정했어요.' : '✅ 일정이 등록됐어요!');
       if (window.Ads) Ads.moment(editId ? 'schedule-edit' : 'schedule');
       const parts = dateVal.split('-').map(Number);
@@ -2284,6 +2320,23 @@ const Home = {
     } finally {
       this._submittingSchedule = false;
     }
+  },
+
+  // 12-24: 급히 등록한 일정의 첫 출발 시각이 이미 지났으면 '첫 출발 14:38이 이미 지났어요 …' (아직 시작 전이고 아무 단계도 안 눌렀을 때만)
+  _departGone(id) {
+    try {
+      const s = (window.hqStore?.getSchedules?.() || []).find(x => x && x.id === id);
+      const tl = s && Array.isArray(s.timeline) ? s.timeline : [];
+      const i = tl.findIndex(x => x && x.time && /^\[(픽업|현장 이동)/.test(String(x.label || '')));
+      const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String((s && s.date) || ''));
+      const a = i >= 0 ? /^(\d{1,2}):(\d{2})/.exec(String(tl[i].time)) : null, b = /^(\d{1,2}):(\d{2})/.exec(String((s && s.startTime) || ''));
+      if (!d || !a || !b || tl.some(x => x && (x.moving || x.done))) return '';
+      const off = (State.stepDayOffsets(tl, s.startTime) || [])[i] || 0;
+      const dep = new Date(+d[1], +d[2] - 1, +d[3] + off, +a[1], +a[2]).getTime(), start = new Date(+d[1], +d[2] - 1, +d[3], +b[1], +b[2]).getTime();
+      const min = Math.floor((Date.now() - dep) / 60000);
+      if (min < 1 || Date.now() >= start) return '';
+      return `첫 출발 ${String(tl[i].time).slice(0, 5)}이 이미 지났어요 (${min >= 60 ? `${Math.floor(min / 60)}시간${min % 60 ? ` ${min % 60}분` : ''}` : `${min}분`} 전). 늦을 수 있으니 바로 출발해 주세요.`;
+    } catch (e) { return ''; }
   },
 
   // 이어서 출발: 앞 일정 끝 + 이동 시간 > 도착 목표면 { arrive, target, travel } (늦지 않으면 null)
