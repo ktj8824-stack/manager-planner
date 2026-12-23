@@ -2445,8 +2445,8 @@ class HQDataStore {
       const restShopToMain = restStopMin(travelShopToMain);
       const totalShopToMain = travelShopToMain + travelBuffer + restShopToMain;
 
-      const shopDepartMinutes = targetArriveMinutes - totalShopToMain;
-      const shopArriveMinutes = shopDepartMinutes - shopDuration;
+      let shopDepartMinutes = targetArriveMinutes - totalShopToMain;
+      let shopArriveMinutes = shopDepartMinutes - shopDuration;
 
       // 2. [숙소/출발지 ➡️ 헤메샵] 해당 날짜/아침 시간대 이동 소요시간 정밀 예측
       const travelDepartToShopInfo = await this.getTravelDuration(departureAddress, shopAddress, 20, dayOf(shopArriveMinutes), fmt(shopArriveMinutes));
@@ -2454,7 +2454,12 @@ class HQDataStore {
       const restDepartToShop = restStopMin(travelDepartToShop);
       const totalDepartToShop = travelDepartToShop + travelBuffer + restDepartToShop;
 
-      const departMinutes = shopArriveMinutes - totalDepartToShop;
+      // 12/22 정밀 점검: 샵을 거쳐 '이어서 출발'하는 일정도 앞 일정이 끝나기 전에는 못 나감 (샵 미경유와 같은 규칙)
+      //   예전엔 앞 라디오(10~11시) 중인 10:01에 출발·10:57 샵 도착으로 잡히고 경고도 없었음 → 앞 일정 끝에 출발, 뒤 단계도 같이 밀고 '몇 분 늦음'
+      const shopHeld = holdChainDepart(shopArriveMinutes - totalDepartToShop, schedule, typeof this.getSchedules === 'function' ? this.getSchedules() : [], targetArriveMinutes, fmt);
+      const shopLate = shopHeld.departMinutes - (shopArriveMinutes - totalDepartToShop);
+      shopArriveMinutes += shopLate; shopDepartMinutes += shopLate;
+      const departMinutes = shopHeld.departMinutes;
 
       timeline.push({
         time: fmt(departMinutes), dayOffset: Math.floor((departMinutes) / 1440),
@@ -2473,7 +2478,7 @@ class HQDataStore {
       timeline.push({
         time: fmt(shopDepartMinutes), dayOffset: Math.floor((shopDepartMinutes) / 1440),
         label: `[현장 이동] 현장(${schedule.location || '행사장'})으로 출발`,
-        desc: `이동 약 ${travelShopToMain}분 + 버퍼 ${travelBuffer}분${restShopToMain ? ` + 휴게소 ${restShopToMain}분` : ''} 배정 (예상 소요 약 ${travelShopToMain + travelBuffer + restShopToMain}분 · ${travelShopToMainInfo.note})`,
+        desc: `이동 약 ${travelShopToMain}분 + 버퍼 ${travelBuffer}분${restShopToMain ? ` + 휴게소 ${restShopToMain}분` : ''} 배정 (예상 소요 약 ${travelShopToMain + travelBuffer + restShopToMain}분 · ${travelShopToMainInfo.note})${shopHeld.note}`,
         done: false
       });
     } else if (samePlace(departureAddress, mainLocation) || samePlace(departureAddress, `${schedule.locationAddress || ''} ${schedule.location || ''}`)) {
@@ -2541,12 +2546,16 @@ class HQDataStore {
       const travelShopToMain = roughTravelMin(shopText, `${schedule.locationAddress || ''} ${schedule.location || ''}`, 20).minutes;
       const restShopToMain = restStopMin(travelShopToMain);
       const totalShopToMain = travelShopToMain + travelBuffer + restShopToMain;
-      const shopDepartMinutes = targetArriveMinutes - totalShopToMain;
-      const shopArriveMinutes = shopDepartMinutes - shopDuration;
+      let shopDepartMinutes = targetArriveMinutes - totalShopToMain;
+      let shopArriveMinutes = shopDepartMinutes - shopDuration;
       const travelDepartToShop = roughTravelMin((schedule.departure && (schedule.departure.address || schedule.departure.place)) || '', shopText, 15).minutes;
       const restDepartToShop = restStopMin(travelDepartToShop);
       const totalDepartToShop = travelDepartToShop + travelBuffer + restDepartToShop;
-      const departMinutes = shopArriveMinutes - totalDepartToShop;
+      // 12/22 정밀 점검: 샵 경유 '이어서 출발'도 앞 일정 끝 전에는 못 나감 (위 비동기 계산과 같게)
+      const shopHeld = holdChainDepart(shopArriveMinutes - totalDepartToShop, schedule, typeof this.getSchedules === 'function' ? this.getSchedules() : [], targetArriveMinutes, fmt);
+      const shopLate = shopHeld.departMinutes - (shopArriveMinutes - totalDepartToShop);
+      shopArriveMinutes += shopLate; shopDepartMinutes += shopLate;
+      const departMinutes = shopHeld.departMinutes;
 
       timeline.push({
         time: fmt(departMinutes), dayOffset: Math.floor((departMinutes) / 1440),
@@ -2563,7 +2572,7 @@ class HQDataStore {
       timeline.push({
         time: fmt(shopDepartMinutes), dayOffset: Math.floor((shopDepartMinutes) / 1440),
         label: `[현장 이동] 현장(${schedule.location || '행사장'})으로 출발`,
-        desc: `이동 약 ${travelShopToMain}분 + 버퍼 ${travelBuffer}분${restShopToMain ? ` + 휴게소 ${restShopToMain}분` : ''} 배정 (예상 소요 약 ${travelShopToMain + travelBuffer + restShopToMain}분 · 임시 추정, 동선 다시 계산 필요)`,
+        desc: `이동 약 ${travelShopToMain}분 + 버퍼 ${travelBuffer}분${restShopToMain ? ` + 휴게소 ${restShopToMain}분` : ''} 배정 (예상 소요 약 ${travelShopToMain + travelBuffer + restShopToMain}분 · 임시 추정, 동선 다시 계산 필요)${shopHeld.note}`,
         done: false
       });
     } else if (samePlace((schedule.departure && (schedule.departure.address || schedule.departure.place)) || '', `${schedule.locationAddress || ''} ${schedule.location || ''}`)) {
