@@ -520,11 +520,12 @@ const Home = {
     html += this.renderPushCard();
 
     if (events.length === 0 && rawSchedules.length === 0) {
+      // 12/23 정밀 점검: 본사가 취소한 일정은 세지 않음 (취소된 것만 있는 날 '1건 있어요 · 본사 전체 보기'로 보내던 것)
       // 소속 매니저가 '내 일정'으로 볼 때 내 일정은 없어도, 담당 아티스트·회사 일정이 있으면 알려 주고 바로 '본사 전체'로 (12-22)
       if (companyMgr && scope === 'mine') {
         let ids = []; try { ids = JSON.parse(assignedJson || '[]') || []; } catch (e) { }
         const a = this.artistFilter;
-        const dayAll = (State.getSchedulesForDate(y, m, d) || []).filter(s => !(a && a !== 'ALL' && s.artistId && s.artistId !== 'ALL' && s.artistId !== a && !(Array.isArray(s.artistIds) && s.artistIds.includes(a))));
+        const dayAll = (State.getSchedulesForDate(y, m, d) || []).filter(s => s && !['취소', 'cancelled'].includes(s.status)).filter(s => !(a && a !== 'ALL' && s.artistId && s.artistId !== 'ALL' && s.artistId !== a && !(Array.isArray(s.artistIds) && s.artistIds.includes(a))));
         const isMine = (s) => s.artistId === 'ALL' || ids.includes(s.artistId) || (Array.isArray(s.artistIds) && s.artistIds.some(x => ids.includes(x)));
         const myArtCnt = dayAll.filter(isMine).length;
         if (dayAll.length) {

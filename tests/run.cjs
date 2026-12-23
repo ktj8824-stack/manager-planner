@@ -88,6 +88,7 @@ const TESTS = [
   ['12/21 정밀 점검: 김포공항 국내선 도착 마중은 10분 전 (국내선 탑승 50분·국제선 150분 그대로)', 'web/qa-1221-test.cjs', ['$DEMO'], [/"buf":"10,10,50,50,150,10"/, /"desc":"true\|true"/, /errs \[\]/]],
   ['12/19 정밀 점검: 본사 월간 +n개 더 → 그 날 하루 막대', 'web/month-more-1219-test.cjs', ['$DEMO'], [/"more":true,"noForm":true,"dayView":true,"all6":true,"cellStillAdds":true\}/, /errs \[\]/]],
   ['12/19 정밀 점검: 앱 일정 수정에서 시작만 바꾸면 원래 길이 유지 (새 일정은 +2시간)', 'web/edit-keep-dur-1219-test.cjs', ['$DEMO'], [/\{"edit":"12:00","overnight":"00:30","fresh":"16:00"\}/, /errs \[\]/]],
+  ['12/23 정밀 점검: 소속 매니저 내 일정 빈 날 안내는 본사가 취소한 일정을 세지 않음', 'web/qa-1223-test.cjs', ['$DEMO'], [/\{"live":true,"cancelOnly":true\}/, /errs \[\]/]],
   ['12/19 대표 결정: 자정 넘김 촬영 중에는 오늘에 전날 촬영을 진행 중으로 (오늘 보기·끝+2시간 뒤 진짜 오늘)', 'web/overnight-today-1219-test.cjs', ['$DEMO'], [/\{"note":true,"inProg":true,"noLate":true,"todayBtn":true,"later":true\}/, /errs \[\]/]],
   ['12/18 실사용 점검: 마지막 철수 완료 뒤 앞 단계로 되돌아가지 않음 · 본사는 진행 중인 샵/현장·넘긴 단계를 응답 없음으로 안 셈', 'web/day-end-hq-wait-1218-test.cjs', ['$DEMO'], [/"noCard":true,"ended":true,"workEndTop":true,"hasHelper":true,"shop":"현장 이동","radio":null,"afterNext":null,"live":"현장 철수","noStart":"픽업 출발"\}/, /errs \[\]/]],
   ['12/21 실사용 점검: 자정 넘어 끝난 날의 하루 끝 화면은 그 날짜로 · 다음 날은 \'오늘\' (새벽 3시 숙소 도착)', 'web/dayend-after-midnight-1221-test.cjs', ['$DEMO'], [/\{"afterMidnight":true,"sameDay":true\}/, /errs \[\]/]],
