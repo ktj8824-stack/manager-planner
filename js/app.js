@@ -628,7 +628,8 @@ const App = {
     // 로그인 전에 이미 있던 공지는 팝업으로 다시 띄우지 않음 (로드톡 공지 탭에는 그대로 있음)
     const since = Date.now() - 2 * 60 * 1000;
     const run = async () => {
-      if (document.hidden || this._autoSyncBusy || navigator.onLine === false) return;
+      if (document.hidden || this._autoSyncBusy) return;
+      if (navigator.onLine === false) { this.refreshActiveScreens(); return; }   // 끊겨도 '지금 할 일'은 시각에 맞게 다시 그림 (12-24)
       if (!window.SupabaseClient?.currentUser) return;
       this._autoSyncBusy = true;
       try {

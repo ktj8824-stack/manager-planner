@@ -137,7 +137,7 @@ const Expenses = {
     const cur = id ? this.items.find(x => x.id === id) : null;
     this._receipt = null;
     const date = cur?.date || opts.date || this.ymd(new Date());
-    const catSel = cur?.category || opts.category || 'parking';
+    const catSel = cur?.category || opts.category || '';   // 처음엔 아무것도 안 고름 — 안 바꾸면 전부 '주차'로 저장되던 것 (12-24)
     const mySch = (window.hqStore?.getSchedules?.() || []).filter(s => s.date === date);
     const schSel = cur?.schedule_id || opts.scheduleId || '';
     App.showModal(cur ? '경비 수정' : '경비 추가', `
@@ -188,7 +188,8 @@ const Expenses = {
     if (!amount) { U.toast('금액을 입력해 주세요.'); return; }
     if (amount > 10000000) { U.toast('금액이 너무 커요. 다시 확인해 주세요.'); return; }
     const date = U.$('#exp-date')?.value || this.ymd(new Date());
-    const category = U.$('.exp-cat-pick button.on')?.dataset.c || 'etc';
+    const category = U.$('.exp-cat-pick button.on')?.dataset.c || '';
+    if (!category) { U.toast('종류를 골라 주세요. (주유·주차·통행료 등)'); return; }
     const schedule_id = U.$('#exp-sch')?.value || null;
     const sch = schedule_id && (window.hqStore?.getSchedules?.() || []).find(s => s.id === schedule_id);
     const memo = (U.$('#exp-memo')?.value || '').trim().slice(0, 100);

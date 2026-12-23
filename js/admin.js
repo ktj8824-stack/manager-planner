@@ -4202,6 +4202,13 @@ document.addEventListener('DOMContentLoaded', () => {
         endVal = endVal.split('T')[1].slice(0, 5);
       }
 
+      // 12-24: 지난 날짜·자정 넘김은 매니저 앱처럼 저장 전에 한 번 확인 (수정할 땐 날짜·시각을 바꿨을 때만)
+      const was = (window.hqStore.getSchedules() || []).find(x => x.id === schId) || null;
+      const nowD = new Date(), todayYmd = `${nowD.getFullYear()}-${String(nowD.getMonth() + 1).padStart(2, '0')}-${String(nowD.getDate()).padStart(2, '0')}`;
+      if (dateVal && dateVal < todayYmd && (!was || was.date !== dateVal) && !(await Ask.confirm(`지난 날짜(${dateVal})예요. 그래도 저장할까요?`, { okLabel: '저장' }))) return;
+      if (startVal && endVal && endVal <= startVal && (!was || was.startTime !== startVal || was.endTime !== endVal)
+        && !(await Ask.confirm(`종료(${endVal})가 시작(${startVal})${endVal === startVal ? '과 같아요' : '보다 빨라요'}.\n다음날 ${endVal}에 끝나는 일정인가요?`, { okLabel: '저장' }))) return;
+
       // 참여 멤버 파싱
       const selectedMembersInput = document.getElementById('form-selected-members');
       let targetMembers = 'ALL';
@@ -4303,7 +4310,15 @@ document.addEventListener('DOMContentLoaded', () => {
       try {
         const ptl = prevSch && Array.isArray(prevSch.timeline) ? prevSch.timeline : [];
         const pressed = ptl.filter(x => x && (x.done || x.moving));
-        if (prevSch && prevSch.date === schData.date && String(prevSch.startTime || '') !== String(schData.startTime || '') && pressed.length) {
+        // 12-24: 이동 중(또는 메인 일정 전)에 장소를 바꿀 때도 '이미 출발했어요'를 먼저 알림
+        const locChg = !!prevSch && String(prevSch.location || '').trim() !== String(schData.location || '').trim() && !ptl.some(x => x && x.done && /^\[메인/.test(String(x.label || '')));
+        const timeChg = !!prevSch && String(prevSch.startTime || '') !== String(schData.startTime || '');
+        if (prevSch && prevSch.date === schData.date && locChg && !timeChg && pressed.some(x => /^\[(픽업|현장 이동|샵 이동)/.test(String(x.label || '')))) {
+          const mvs = pressed.find(x => x.movingAtIso), md = mvs ? new Date(mvs.movingAtIso) : null;
+          const at = md && !isNaN(md) ? `${String(md.getHours()).padStart(2, '0')}:${String(md.getMinutes()).padStart(2, '0')}에 ` : '';
+          if (!(await Ask.confirm(`${schData.managerName || '매니저'}님이 ${at}이미 출발했어요.\n장소 ${prevSch.location || '미정'} → ${schData.location}\n매니저에게 전화도 해 주세요`, { okLabel: '저장' }))) return;
+        }
+        if (prevSch && prevSch.date === schData.date && timeChg && pressed.length) {
           const toMin = (v) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : NaN; };
           const hm = (n) => `${String(Math.floor(((n % 1440) + 1440) % 1440 / 60)).padStart(2, '0')}:${String(((n % 60) + 60) % 60).padStart(2, '0')}`;
           const last = pressed[pressed.length - 1];
@@ -4852,6 +4867,8 @@ window.HQChain = {
       && s.endTime >= s.startTime && s.endTime <= start
       && ((managerId && s.managerId === managerId) || (artistId && artistId !== 'ALL' && (s.artistId === artistId || (Array.isArray(s.artistIds) && s.artistIds.includes(artistId))))));
     list.sort((a, b) => String(b.endTime).localeCompare(String(a.endTime)));
+    // 대표 결정(12-24): 바로 앞이 출국(비행기 탑승) 배웅이면 이어서 출발하지 않음 (매니저 앱과 같은 규칙)
+    if (list[0] && typeof isDepartureSchedule === 'function' && isDepartureSchedule(list[0])) return null;
     return list[0] || null;
   },
   fill(keep = false) {

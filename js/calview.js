@@ -68,7 +68,10 @@ const CalView = {
   },
 
   pick(y, m, d) { this.sel = new Date(y, m, d); this.render(); },
-  shift(n) { const d = new Date(this.y, this.m + n, 1); this.y = d.getFullYear(); this.m = d.getMonth(); this.render(); },
+  shift(n) { const d = new Date(this.y, this.m + n, 1); this.y = d.getFullYear(); this.m = d.getMonth();
+    // 달을 넘기면 아래 목록·등록 날짜도 그 달로 (이번 달이면 오늘, 아니면 1일) (12-24)
+    const t = new Date(); this.sel = t.getFullYear() === this.y && t.getMonth() === this.m ? new Date(t.getFullYear(), t.getMonth(), t.getDate()) : d;
+    this.render(); },
   today() { const n = new Date(); this.y = n.getFullYear(); this.m = n.getMonth(); this.sel = new Date(n.getFullYear(), n.getMonth(), n.getDate()); this.render(); },
   open(y, m, d) {
     App.navigate('home');
