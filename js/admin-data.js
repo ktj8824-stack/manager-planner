@@ -56,7 +56,11 @@ function domesticText(txt) {
 const DOMESTIC_ARRIVE_MIN = 50;
 function isDomesticFlight(s) {
   if (!s || isDepartureSchedule(s)) return false;
-  return domesticText(`${s.title || ''} ${s.location || ''} ${s.locationAddress || ''}`);
+  const txt = `${s.title || ''} ${s.location || ''} ${s.locationAddress || ''}`;
+  // 12/21 정밀 점검: 김포 '도착 마중'처럼 공항에 아티스트를 마중 가는 일정은 비행기를 타지 않으니 보통 일정(10분 전)
+  //  국제선 마중(isDepartureSchedule)과 같은 규칙 — 전에는 국내선 글자만 보고 50분 전 도착으로 잡았음
+  if (/입국|귀국|도착\s*마중|마중/.test(txt) && !/출국|탑승|귀국\s*편|출발\s*편/.test(txt)) return false;
+  return domesticText(txt);
 }
 function arriveBufferFor(s) {
   const base = Number(localStorage.getItem('bp_buffer_wait') !== null ? localStorage.getItem('bp_buffer_wait') : 10);

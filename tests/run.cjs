@@ -84,6 +84,7 @@ const TESTS = [
   ['12/14 점검: 끝난 메인 일정의 지남은 끝 시각부터', 'web/main-late-from-end-1214-test.cjs', ['$DEMO'], [/"during":true,"after":true,"notFromStart":true\}/, /errs \[\]/]],
   ['12/16 정밀 점검: 본사 일정 상세 동선 꼬리표 (기상·준비·현장 철수가 현장 이동으로 붙지 않음)', 'web/hq-detail-tag-1216-test.cjs', ['$DEMO'], [/"wake":true,"move":true,"wrap":true\} errs \[\]/]],
   ['12/20 정밀 점검: 취소 일정은 오늘 현황·상황판·지연에서 빠짐 · 해외 분류라도 국내선이면 50분', 'web/qa-1220-test.cjs', ['$DEMO'], [/\{"total0":true,"noLate":true,"boardClean":true,"flight":"50,50,150"\}/, /errs \[\]/]],
+  ['12/21 정밀 점검: 김포공항 국내선 도착 마중은 10분 전 (국내선 탑승 50분·국제선 150분 그대로)', 'web/qa-1221-test.cjs', ['$DEMO'], [/"buf":"10,10,50,50,150,10"/, /"desc":"true\|true"/, /errs \[\]/]],
   ['12/19 정밀 점검: 본사 월간 +n개 더 → 그 날 하루 막대', 'web/month-more-1219-test.cjs', ['$DEMO'], [/"more":true,"noForm":true,"dayView":true,"all6":true,"cellStillAdds":true\}/, /errs \[\]/]],
   ['12/19 정밀 점검: 앱 일정 수정에서 시작만 바꾸면 원래 길이 유지 (새 일정은 +2시간)', 'web/edit-keep-dur-1219-test.cjs', ['$DEMO'], [/\{"edit":"12:00","overnight":"00:30","fresh":"16:00"\}/, /errs \[\]/]],
   ['12/19 대표 결정: 자정 넘김 촬영 중에는 오늘에 전날 촬영을 진행 중으로 (오늘 보기·끝+2시간 뒤 진짜 오늘)', 'web/overnight-today-1219-test.cjs', ['$DEMO'], [/\{"note":true,"inProg":true,"noLate":true,"todayBtn":true,"later":true\}/, /errs \[\]/]],
