@@ -2175,7 +2175,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const artists = await window.hqStore.getArtists();
     const todayStr = fmtDate(new Date());
 
-    const todaySchedules = schedules.filter(s => s.date === todayStr);
+    // 12/20 정밀 점검: 취소된 일정은 오늘 현황 숫자·지연 알림에서 뺌 (취소했는데 '응답 없음'으로 뜨던 것)
+    const todaySchedules = schedules.filter(s => s.date === todayStr && !['취소', 'cancelled'].includes(s.status));
     const activeSchedules = todaySchedules.filter(s => s.status === '이동중' || s.status === '샵진행' || s.status === '진행중' || s.status === 'in_progress');
     const shopSchedules = todaySchedules.filter(s => s.shopLocation || (s.shop && s.shop.needed));
 
@@ -2681,6 +2682,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const categorized = { ready: [], moving: [], shop: [], onsite: [], done: [] };
     schedules.forEach(s => {
       const st = s.status || '';
+      if (st === '취소' || st === 'cancelled') return;   // 12/20: 취소된 일정은 상황판 칸에 넣지 않음
       const tl = (Array.isArray(s.timeline) ? s.timeline : []).filter(t => !/^\[기상/.test(t.label || ''));
       if (st === '완료' || st === 'completed' || (tl.length && tl.every(t => t.done))) { categorized.done.push(s); return; }
       if (st === '이동중' || tl.some(t => t.moving && !t.done)) { categorized.moving.push(s); return; }
