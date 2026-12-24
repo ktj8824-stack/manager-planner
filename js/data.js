@@ -845,8 +845,10 @@ const State = {
     events.sort((a, b) => key(a) - key(b));
 
     // '기상·준비'는 그날 첫 단계 앞의 하나만 (일정이 여러 개면 두 번째부터는 지움)
+    //  12/25 정밀 점검: 내일 새벽 일정의 '오늘 밤 기상'(forNextDay)은 내일 일정의 기상이라 지우지 않음
+    //  (오늘 일정이 있는 날엔 23:54 기상이 오늘 목록·'지금 할 일'에서 통째로 빠져, 기상 시각이 지나도 '퇴근합시다'만 보이던 것)
     const firstIdx = events.findIndex(e => e && e.stepCategory !== 'rest');
-    events = events.filter((e, i) => !/^\[기상/.test(String(e && e.title || '')) || i === firstIdx);
+    events = events.filter((e, i) => !/^\[기상/.test(String(e && e.title || '')) || i === firstIdx || (e && e.forNextDay));
 
     return events;
   },

@@ -2316,7 +2316,22 @@ document.addEventListener('DOMContentLoaded', () => {
       tile.addEventListener('mouseleave', () => { pop._t = setTimeout(() => { pop.style.display = 'none'; }, 150); });
     });
   }
-  setInterval(() => { try { renderKPI(); } catch (e) {} }, 60000);
+  setInterval(() => {
+    try { renderKPI(); } catch (e) {}
+    // 12/25 정밀 점검: 켜 둔 하루 막대도 1분마다 다시 그림 — '지금' 선·지연 색이 처음 연 시각에 멈춰 있던 것
+    //  (18:45에 위 숫자는 '지연 1'인데 막대는 '지금 17:58'·예정 색 그대로, 12/24 저녁 실사용 점검 #3)
+    //  창이 열려 있거나 화면이 숨어 있으면 건드리지 않고, 보던 스크롤 자리는 그대로 둠
+    try {
+      if (document.hidden || state.currentView !== 'gantt' || fmtDate(state.currentDate) !== fmtDate(new Date())) return;
+      if (document.querySelector('.modal-overlay.active, #ask-back')) return;
+      const vp = el.scheduleViewport; if (!vp) return;
+      const box = vp.querySelector('.gv2'), sl = box ? box.scrollLeft : null, st = vp.scrollTop, wy = window.scrollY;
+      Promise.resolve(renderGanttView()).then(() => {
+        const nb = vp.querySelector('.gv2'); if (nb && sl != null) nb.scrollLeft = sl;
+        vp.scrollTop = st; if (window.scrollY !== wy) window.scrollTo(0, wy);
+      }).catch(() => { });
+    } catch (e) { }
+  }, 60000);
 
   // ── 뷰 렌더링 라우터 ──
   // 보고 있는 날짜가 오늘인지 한눈에 (11-28): 오늘이면 '오늘' 표시 + 오늘 버튼은 흐리게,
