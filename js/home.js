@@ -707,7 +707,8 @@ const Home = {
                 ${['ceo', 'hq_admin'].includes(currentRole) || (typeof Plan !== 'undefined' && Plan.isIndie()) ? `<div style="display:flex; gap:8px; margin-top:8px;">
                   <button type="button" onclick="event.stopPropagation(); Home.openScheduleRegisterModal(${escJs(activeSched.id)})" style="flex:1; height:40px; border-radius:10px; border:1px solid #D5D9F7; background:#EEF0FD; color:#2B338F; font-size:14px; font-weight:700;">✏️ 수정</button>
                   <button type="button" onclick="event.stopPropagation(); Home.deleteScheduleFromApp(${escJs(activeSched.id)})" style="flex:1; height:40px; border-radius:10px; border:1px solid #fecaca; background:#fef2f2; color:#dc2626; font-size:14px; font-weight:700;">🗑️ 삭제</button>
-                </div>` : `<div style="margin-top:8px; font-size:12.5px; color:#5B616E; text-align:center;">일정 수정·삭제는 본사에 요청해 주세요 (로드톡)</div>`}
+                </div>` : window.hqStore?.canEditOwnSchedule?.((window.hqStore.getSchedules() || []).find(x => x.id === activeSched.id)) ? `<button type="button" onclick="event.stopPropagation(); Home.openScheduleRegisterModal(${escJs(activeSched.id)})" style="margin-top:8px; width:100%; height:44px; border-radius:10px; border:1px solid #D5D9F7; background:#EEF0FD; color:#2B338F; font-size:14px; font-weight:700;">수정 (내가 등록한 일정)</button>
+                <div style="margin-top:6px; font-size:12.5px; color:#5B616E; text-align:center;">고치면 본사에 알려요 · 삭제는 본사에 요청해 주세요 (로드톡)</div>` : `<div style="margin-top:8px; font-size:12.5px; color:#5B616E; text-align:center;">일정 수정·삭제는 본사에 요청해 주세요 (로드톡)</div>`}
               </div>
             ` : ''}
 
@@ -1819,9 +1820,10 @@ const Home = {
     const vehicles = (window.hqStore ? window.hqStore.getVehicles() : []) || [];
     const managers = (window.hqStore ? window.hqStore.getManagers() : []) || [];
     const meMgr = managers.find(m => m.id === me);
+    const ownEdit = !!edit && !!window.hqStore?.canEditOwnSchedule?.(edit);   // 매니저가 본인이 등록한 일정을 고치는 중 (담당·비공개는 못 바꿈)
     // 현장 매니저는 자기 담당 아티스트만 고를 수 있음 (담당이 없으면 전체)
     const myArtists = !isHQRole && meMgr && Array.isArray(meMgr.assignedArtists) && meMgr.assignedArtists.length
-      ? artists.filter(a => meMgr.assignedArtists.includes(a.id)) : artists;
+      ? artists.filter(a => meMgr.assignedArtists.includes(a.id) || (ownEdit && a.id === edit.artistId)) : artists;
 
     let dep = '';
     try { dep = localStorage.getItem('rp_default_departure') || ''; } catch (e) { }
@@ -1835,7 +1837,7 @@ const Home = {
       flight: typeof edit?.flight === 'boolean' ? edit.flight : null,
     };
     const opt = (val, label, sel) => `<option value="${esc(val)}"${sel ? ' selected' : ''}>${esc(label)}</option>`;
-    const artistOptions = (!indie && (isHQRole || myArtists === artists) ? opt('ALL', '전체 아티스트 (전원)', v.artistId === 'ALL') : '') + myArtists.map(a => opt(a.id, a.name, a.id === v.artistId)).join('');
+    const artistOptions = (!indie && (isHQRole || myArtists === artists || (ownEdit && edit.artistId === 'ALL')) ? opt('ALL', '전체 아티스트 (전원)', v.artistId === 'ALL') : '') + myArtists.map(a => opt(a.id, a.name, a.id === v.artistId)).join('');
     const vehicleOptions = opt('', '선택 안 함', !v.veh) + vehicles.map(x => opt(x.id, `${x.name}${x.number ? ' (' + x.number + ')' : ''}`, x.id === v.veh)).join('');
     const managerOptions = managers.map(m => opt(m.id, `${m.name}${m.id === me ? ' (나)' : ''}`, m.id === v.mgr)).join('');
     const cats = [['music_show', '음악방송 / 생방송'], ['broadcast', '예능 / 라디오 / 인터뷰'], ['shooting', '화보 / 촬영 / 광고'], ['event', '행사 / 콘서트 / 페스티벌'], ['fansign', '팬미팅 / 팬사인회'], ['recording', '녹음 / 안무레슨 / 연습'], ['overseas', '해외 투어 / 출국'], ['meeting', '미팅 / 기획회의 / 기타']];
@@ -1899,11 +1901,11 @@ const Home = {
             <div style="font-size:14px; font-weight:700; color:#14161A; margin-bottom:10px;">차량 · 담당 매니저</div>
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
               <div><label style="${L}">배차 차량</label><select id="m-sch-veh" style="${I} padding:10px 8px;">${vehicleOptions}</select></div>
-              <div><label style="${L}">담당 매니저</label><select id="m-sch-mgr" style="${I} padding:10px 8px;">${managerOptions}</select></div>
+              <div><label style="${L}">담당 매니저</label><select id="m-sch-mgr"${ownEdit ? ' disabled title="담당은 본사에서만 바꿀 수 있어요"' : ''} style="${I} padding:10px 8px;">${managerOptions}</select></div>
             </div>
             <div style="margin-top:12px; padding-top:10px; border-top:1px dashed #cbd5e1; display:flex; justify-content:space-between; align-items:center;">
               <span style="font-size:13px; font-weight:700; color:#5B616E;">🔒 비공개 보안 일정</span>
-              <input type="checkbox" id="m-sch-secret" ${v.secret ? 'checked' : ''} style="width:18px; height:18px; accent-color:#9333ea;" />
+              <input type="checkbox" id="m-sch-secret" ${v.secret ? 'checked' : ''}${ownEdit ? ' disabled' : ''} style="width:18px; height:18px; accent-color:#9333ea;" />
             </div>
           </div>
 
@@ -2270,6 +2272,7 @@ const Home = {
     const veh = vehicles.find(x => x.id === vehicleId);
     const mgr = managers.find(m => m.id === managerId);
     const prev = editId ? (window.hqStore?.getSchedules?.() || []).find(s => s.id === editId) : null;
+    const ownBefore = prev && window.hqStore?.canEditOwnSchedule?.(prev) ? JSON.parse(JSON.stringify(prev)) : null;
 
     const schData = {
       ...(prev || {}),
@@ -2284,6 +2287,9 @@ const Home = {
       shop: shopNeeded ? { needed: true, name: shopName || shopAddr, address: shopAddr || shopName, durationMin: Number(prev?.shop?.durationMin) || 90 } : { needed: false },
       departure: depVal ? { place: depVal, address: depVal } : { place: '출발지 미정', address: '' },
     };
+    // 12/25: 출발지 칸을 안 바꿨으면 원래 출발지 그대로 (칸에는 주소만 보여서, 시각만 고쳐도 '압구정 숙소' 이름이 주소로 바뀌던 것)
+    const pd = prev && prev.departure;
+    if (pd && typeof pd === 'object' && !pd.chained && depVal && depVal === (pd.address || pd.place)) schData.departure = { ...pd };
     if (editId) delete schData.timeline;   // 수정하면 동선 다시 계산
     // '해외 투어' 칩: ✈️ 비행기 탑승(true) / 🎤 현지 일정(false) — 안 고르면 글자 규칙
     const flightVal = g('m-sch-flight')?.value || '';
@@ -2316,6 +2322,7 @@ const Home = {
         if (editId && window.hqStore.updateSchedule) {
           const before = (window.hqStore.getSchedules?.() || []).find(s => s.id === editId);
           schData.timeline = await window.hqStore.buildTimelineCapped(schData);
+          if (before && window.hqStore.carryTimelineProgress) schData.timeline = window.hqStore.carryTimelineProgress(before, schData);   // 이미 누른 출발·완료는 그대로 (본사 저장과 같게)
           await soft(() => window.hqStore.updateSchedule(editId, schData));
           this._lastChange = Home.timeDiff(before, schData);
           await soft(() => window.hqStore.addStatusLog?.(editId, { label: `[일정 수정] ${title} ${dateVal} ${startVal}`, managerName: window.SupabaseClient?.currentProfile?.name || '', ack: managerId && managerId !== window.SupabaseClient?.currentUser?.id ? { need: true, managerId } : undefined }));
@@ -2328,6 +2335,7 @@ const Home = {
       App.closeModal();
       const diff = editId ? this._lastChange : null; this._lastChange = null;
       const gone = this._departGone(schData.id);
+      if (ownBefore && !queued) this._tellHqOwnEdit(ownBefore, schData);   // 매니저가 직접 고친 것은 본사에 알림 (기다리지 않음)
       const indieAcc = typeof Plan !== 'undefined' && Plan.isIndie();
       const okTxt = queued ? `기기에 저장했어요 · 인터넷이 연결되면 ${indieAcc ? '서버에 올려요' : '본사에 보내요'}` : editId ? '✅ 일정을 수정했어요' : '✅ 일정이 등록됐어요';
       if (diff || gone) Ask.alert([okTxt, gone, diff].filter(Boolean).join('\n'), { okLabel: '확인' });
@@ -2342,6 +2350,22 @@ const Home = {
     } finally {
       this._submittingSchedule = false;
     }
+  },
+
+  // 12/25 대표 결정: 매니저가 본인이 등록한 일정을 고치면 본사 로드톡으로 무엇이 바뀌었는지 보냄
+  async _tellHqOwnEdit(before, after) {
+    try {
+      const rows = [['title', '일정명'], ['date', '날짜'], ['startTime', '시작'], ['endTime', '종료'], ['location', '장소'], ['vehicleName', '차량']]
+        .filter(([k]) => String(before[k] || '') !== String(after[k] || '')).map(([k, l]) => `${l} ${before[k] || '없음'} → ${after[k] || '없음'}`);
+      const depOf = (s) => (s.departure && typeof s.departure === 'object' ? s.departure.address || s.departure.place : s.departure) || '';
+      const shopOf = (s) => (s.shop && s.shop.needed ? s.shop.name || '샵' : '');
+      if (depOf(before) !== depOf(after)) rows.push(`출발지 ${depOf(before) || '없음'} → ${depOf(after) || '없음'}`);
+      if (shopOf(before) !== shopOf(after)) rows.push(`샵 ${shopOf(before) || '없음'} → ${shopOf(after) || '없음'}`);
+      if (!rows.length) return;
+      if (!window.Chat?.available?.()) throw new Error('offline');
+      const who = after.isSecret ? '비공개 일정' : `${after.artistName ? after.artistName + ' · ' : ''}${before.title || ''} (${before.date} ${before.startTime || ''})`;
+      await window.Chat.sendNotice({ title: '매니저가 일정을 수정했어요', content: `${who}\n${after.isSecret ? '자세한 내용은 일정에서 확인해 주세요' : rows.join('\n')}` });
+    } catch (e) { U.toast('일정은 고쳤지만 본사 알림은 보내지 못했어요. 로드톡으로 알려 주세요.'); }
   },
 
   // 12-24: 급히 등록한 일정의 첫 출발 시각이 이미 지났으면 '첫 출발 14:38이 이미 지났어요 …' (아직 시작 전이고 아무 단계도 안 눌렀을 때만)

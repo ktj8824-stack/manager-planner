@@ -1317,6 +1317,7 @@ class HQDataStore {
         ...(existing || {}), id, remoteId: row.id, syncStatus: 'synced',
         title: row.title, category: row.category || 'broadcast',
         artistId: row.artist_id || 'ALL', artistName: row.artists?.name || (row.artist_id ? this.getArtistName(row.artist_id) : '전원'),
+        createdBy: row.created_by || null,
         managerId: row.manager_id, managerName: row.profiles?.name || this.getManagerName(row.manager_id),
         vehicleId: row.vehicle_id, vehicleName: row.vehicles?.name || this.getVehicleName(row.vehicle_id),
         date: row.date, startTime: row.start_time ? row.start_time.substring(0, 5) : '10:00',
@@ -1761,18 +1762,27 @@ class HQDataStore {
     };
   }
 
+  // 12/25 대표 결정: 회사 매니저도 '본인이 등록했고 지금도 본인 담당'인 일정은 내용을 고칠 수 있음 (서버 security_guard_schedule 과 같은 규칙)
+  canEditOwnSchedule(s) {
+    const sc = window.SupabaseClient, me = sc?.currentUser?.id;
+    return sc?.currentProfile?.role === 'manager' && !!me && !!s && s.createdBy === me && s.managerId === me && !['취소', 'cancelled'].includes(s.status);
+  }
+
+  // 돌려주는 값: 본인 일정에서 바뀐 내용 항목 이름들 (서버에는 이것만 더 보냄 — 상태 버튼만 눌렀을 때 옛 내용이 본사가 고친 것을 덮지 않게)
   _assertScheduleManagerEdit(previous, next, key) {
     if (window.SupabaseClient?.currentProfile?.role !== 'manager' || !previous ||
-      !(this._scheduleRemoteId(previous) || this._readScheduleOutbox(key)[previous.id]?.created)) return;
+      !(this._scheduleRemoteId(previous) || this._readScheduleOutbox(key)[previous.id]?.created)) return [];
     const before = this._schedulePayload(previous);
     const after = this._schedulePayload(next);
     const workflow = ['status', 'timeline_items', 'status_logs'];
-    if (Object.keys(after).some(field => !workflow.includes(field) && JSON.stringify(after[field]) !== JSON.stringify(before[field]))) {
-      throw new Error('회사 매니저는 기존 일정의 상태, 타임라인, 상태 기록만 수정할 수 있어요.');
-    }
+    const changed = Object.keys(after).filter(field => !workflow.includes(field) && JSON.stringify(after[field]) !== JSON.stringify(before[field]));
+    if (!changed.length) return [];
+    if (!this.canEditOwnSchedule(previous)) throw new Error('회사 매니저는 기존 일정의 상태, 타임라인, 상태 기록만 수정할 수 있어요.');
+    if (changed.some(field => ['manager_id', 'is_secret', 'secret_level', 'series'].includes(field))) throw new Error('담당 매니저와 비공개 여부는 본사에서만 바꿀 수 있어요.');
+    return changed;
   }
 
-  _queueSchedule(key, schedule, deleted = false) {
+  _queueSchedule(key, schedule, deleted = false, fields = []) {
     const state = this._readScheduleOutbox(key);
     const old = state[schedule.id] || {};
     const knownRemoteId = old.remoteId || this._scheduleRemoteId(schedule);
@@ -1783,6 +1793,7 @@ class HQDataStore {
       created: old.created === true || (!!knownRemoteId && old.created !== false),
       revision: (old.revision || 0) + 1
     };
+    if (fields && fields.length) state[schedule.id].fields = [...new Set([...(old.fields || []), ...fields])];
     this._writeScheduleOutbox(key, state);
     schedule.remoteId = remoteId;
     schedule.syncStatus = 'pending';
@@ -1867,7 +1878,8 @@ class HQDataStore {
           if (!schedule) throw new Error('대기 중인 로컬 일정을 찾을 수 없어요.');
           let payload = this._schedulePayload(schedule);
           if (entry.created && client.currentProfile?.role === 'manager') {
-            payload = { status: payload.status, timeline_items: payload.timeline_items, status_logs: payload.status_logs };
+            const own = Object.fromEntries((entry.fields || []).map(f => [f, payload[f]]));
+            payload = { ...own, status: payload.status, timeline_items: payload.timeline_items, status_logs: payload.status_logs };
           }
           if (entry.created) remote = await client.updateSchedule(entry.remoteId, payload);
           else {
@@ -1885,7 +1897,7 @@ class HQDataStore {
           latest.created = !entry.deleted;
           if (latest.revision === entry.revision) {
             if (entry.deleted) delete current[id];
-            else latest.pending = false;
+            else { latest.pending = false; delete latest.fields; }
           }
           this._writeScheduleOutbox(key, current);
         }
@@ -1893,6 +1905,7 @@ class HQDataStore {
         const saved = list.find(s => s.id === id);
         if (saved && !entry.deleted) {
           saved.remoteId = entry.remoteId;
+          if (remote?.created_by) saved.createdBy = remote.created_by;
           saved.syncStatus = current[id]?.pending ? 'pending' : 'synced';
           this._writeSchedules(key, list);
         }
@@ -1912,7 +1925,7 @@ class HQDataStore {
               const prev = JSON.parse(localStorage.getItem(bk) || '[]');
               localStorage.setItem(bk, JSON.stringify(prev.concat([{ ...row, rejectedAt: new Date().toISOString(), rejectedCode: error?.code || '' }]).slice(-500)));
             }
-            if (current[id]?.created) current[id].pending = false;
+            if (current[id]?.created) { current[id].pending = false; delete current[id].fields; }
             else {
               delete current[id];
               if (row) this._writeSchedules(key, local.filter(s => s.id !== id));
@@ -2023,8 +2036,8 @@ class HQDataStore {
       // 본사가 시각만 고쳐 다시 저장해도 매니저가 이미 누른 단계(완료·이동 중)는 지우지 않음 (11-23 점검 R15)
       if (idx >= 0) input.timeline = this.carryTimelineProgress(schedules[idx], input);
       const saved = { ...(idx >= 0 ? schedules[idx] : {}), ...input, id: input.id };
-      this._assertScheduleManagerEdit(idx >= 0 ? schedules[idx] : null, saved, key);
-      this._queueSchedule(key, saved);
+      const own = this._assertScheduleManagerEdit(idx >= 0 ? schedules[idx] : null, saved, key);
+      this._queueSchedule(key, saved, false, own);
       if (idx >= 0) schedules[idx] = saved; else schedules.push(saved);
       this._writeSchedules(key, schedules);
       await this.flushPendingSchedules();
@@ -2041,9 +2054,9 @@ class HQDataStore {
       const schedules = this._readSchedules(key);
       const sch = schedules.find(s => s.id === id);
       if (!sch) return null;
-      this._assertScheduleManagerEdit(sch, { ...sch, ...patch, id }, key);
+      const own = this._assertScheduleManagerEdit(sch, { ...sch, ...patch, id }, key);
       Object.assign(sch, patch, { id });
-      this._queueSchedule(key, sch);
+      this._queueSchedule(key, sch, false, own);
       this._writeSchedules(key, schedules);
       this.notifyChange('SCHEDULE_UPDATE');
       await this.flushPendingSchedules();

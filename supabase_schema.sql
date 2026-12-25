@@ -241,7 +241,20 @@ BEGIN
        AND NOT public.security_personal_schedule(NEW.created_by, NEW.manager_id) THEN
       RAISE EXCEPTION 'Personal schedule must remain self-assigned' USING ERRCODE = '42501';
     END IF;
-    IF NOT public.is_ceo_or_hq_admin()
+    -- 2026-12-25 대표 결정: 회사 매니저는 '본인이 등록했고 지금도 본인 담당'인 일정의 내용을 고칠 수 있음.
+    --  담당·등록자·비공개 여부·반복 묶음은 여전히 못 바꾸고, 삭제도 본사만 (삭제 정책은 그대로)
+    IF public.get_current_user_role() = 'manager'
+       AND OLD.created_by = auth.uid() AND OLD.manager_id = auth.uid() THEN
+      IF (to_jsonb(NEW) - ARRAY['title', 'category', 'artist_id', 'vehicle_id', 'date', 'start_time', 'end_time',
+          'location', 'shop_location', 'notes', 'departure_info', 'outfit', 'supplies', 'shop_info', 'contact_info',
+          'status', 'timeline_items', 'status_logs', 'updated_at'])
+        IS DISTINCT FROM
+        (to_jsonb(OLD) - ARRAY['title', 'category', 'artist_id', 'vehicle_id', 'date', 'start_time', 'end_time',
+          'location', 'shop_location', 'notes', 'departure_info', 'outfit', 'supplies', 'shop_info', 'contact_info',
+          'status', 'timeline_items', 'status_logs', 'updated_at']) THEN
+        RAISE EXCEPTION 'Manager, secrecy and series of an own schedule cannot be changed' USING ERRCODE = '42501';
+      END IF;
+    ELSIF NOT public.is_ceo_or_hq_admin()
        AND NOT public.security_personal_schedule(OLD.created_by, OLD.manager_id) AND
       (to_jsonb(NEW) - ARRAY['status', 'timeline_items', 'status_logs', 'updated_at'])
       IS DISTINCT FROM
