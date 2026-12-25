@@ -946,10 +946,12 @@ window.Admin = {
     const managers = await window.hqStore.getManagers();
     const selectEl = document.getElementById('msg-target-manager');
     if (selectEl) {
-      selectEl.innerHTML = '<option value="ALL">전체 매니저 공지</option>';
-      managers.forEach(m => {
-        selectEl.innerHTML += `<option value="${esc(m.id)}">${esc(m.name)} (${esc(m.phone)})</option>`;
-      });
+      // 12/25: '전체'는 현장 매니저에게만 가요 (서버 send-push 규칙). 목록 6명 / 버튼 '4명에게'로 달라 보이던 것 → 몇 명인지 적고 본사 계정은 따로 묶음
+      const isHq = (m) => ['ceo', 'hq_admin'].includes(m.role), op = (m) => `<option value="${esc(m.id)}">${esc(m.name)} (${esc(m.phone)})</option>`;
+      const field = managers.filter(m => !isHq(m)), hqs = managers.filter(isHq);
+      selectEl.innerHTML = `<option value="ALL">현장 매니저 전체 (${field.length}명)</option>`
+        + (field.length ? `<optgroup label="현장 매니저">${field.map(op).join('')}</optgroup>` : '')
+        + (hqs.length ? `<optgroup label="본사 (전체 공지에는 안 들어가요)">${hqs.map(op).join('')}</optgroup>` : '');
     }
     const form = document.getElementById('form-send-message');
     if (form) form.reset();
@@ -2028,7 +2030,8 @@ document.addEventListener('DOMContentLoaded', () => {
     el.formArtist.innerHTML = '<option value="ALL">✨ 전체 (소속 아티스트 전원)</option>' + artists.map(a => `<option value="${esc(a.id)}">${esc(a.name)}</option>`).join('');
 
     // 매니저 select
-    el.formManager.innerHTML = managers.map(m => `<option value="${esc(m.id)}">${esc(m.name)} (${esc(m.phone || '로드')})</option>`).join('');
+    // 12/25 대표 결정: 새 일정의 담당은 미리 고르지 않음 (안 바꾸면 대표 앱으로 가던 것)
+    el.formManager.innerHTML = '<option value="">담당을 선택해 주세요</option>' + managers.map(m => `<option value="${esc(m.id)}">${esc(m.name)} (${esc(m.phone || '로드')})</option>`).join('');
 
     // 차량 select
     el.formVehicle.innerHTML = '<option value="">차량 미지정 / 도보·대중교통</option>' + vehicles.map(v => `<option value="${esc(v.id)}">${esc(v.name)} (${esc(v.number || v.type || '')})</option>`).join('');
@@ -3553,6 +3556,7 @@ document.addEventListener('DOMContentLoaded', () => {
       try { document.getElementById('sch-more-shop').open = false; document.getElementById('sch-more-extra').open = false; } catch (e) { }
       const baseDate = dateStr || fmtDate(state.currentDate);
       el.formDate.value = baseDate;
+      if (el.formManager) el.formManager.value = el.formManager.options.length === 2 ? el.formManager.options[1].value : '';   // 한 명뿐이면 그 사람
       el.formStartTime.value = '10:00';
       el.formEndTime.value = '18:00';
 
@@ -4344,6 +4348,18 @@ document.addEventListener('DOMContentLoaded', () => {
           if (!(await Ask.confirm(`${did}.${depTxt} 매니저에게 전화도 해 주세요`, { okLabel: '저장' }))) return;
         }
       } catch (e) { console.warn('진행 중 일정 변경 확인 실패', e); }
+
+      // 12/25 대표 결정: 담당·주소가 빈 채로 조용히 저장되지 않게 한 번 확인 (수정할 땐 그 칸을 바꿨을 때만, 취소로 바꾸는 저장은 묻지 않음)
+      if (!['취소', 'cancelled'].includes(schData.status)) {
+        if (!schData.managerId && (!prevSch || prevSch.managerId) && !(await Ask.confirm('담당 매니저를 아직 고르지 않았어요.\n담당 없이 저장할까요?', { okLabel: '담당 없이 저장', cancelLabel: '담당 고르기' }))) {
+          el.formManager.focus(); return;
+        }
+        const locTxt = String(schData.location || '').trim(), hasAddr = !!String(schData.locationAddress || '').trim() || /[가-힣]\d*(로|길|동|리|가)\s*\d/.test(locTxt);
+        const locSame = !!prevSch && String(prevSch.location || '').trim() === locTxt && !String(prevSch.locationAddress || '').trim();
+        if (locTxt && !hasAddr && !locSame && !(await Ask.confirm(`'${locTxt}'의 주소가 비어 있어요.\n[위치 검색]을 눌러 목록에서 골라 주세요. 주소가 없으면 출발 시각과 길안내가 틀릴 수 있어요.`, { okLabel: '주소 없이 저장', cancelLabel: '주소 고르기' }))) {
+          el.formLocation.focus(); return;
+        }
+      }
 
       // 11/25: 상태를 '취소'로 바꿔 저장할 때도, 이 현장에서 이어서 출발하는 일정이 있으면 먼저 묻기
       let chainF = { action: 'none', deps: [] };

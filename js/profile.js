@@ -590,7 +590,7 @@ const Profile = {
 
   async editContact() {
     const current = window.SupabaseClient?.currentProfile?.phone || localStorage.getItem('bp_user_phone') || '';
-    const phone = await Ask.text({ title: '휴대폰 번호', desc: '본사 긴급 연락처에도 반영돼요.', value: current, kind: 'tel', placeholder: '010-1234-5678', max: 20,
+    const phone = await Ask.text({ title: '휴대폰 번호', desc: typeof Plan !== 'undefined' && Plan.isIndie() ? '내 연락처로 저장돼요.' : '본사 긴급 연락처에도 반영돼요.', value: current, kind: 'tel', placeholder: '010-1234-5678', max: 20,
       validate: (x) => { const t = String(x).trim(); return !t || /^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(t) ? '' : '번호 형식을 확인해 주세요. (예: 010-1234-5678)'; } });
     if (phone === null) return;
     const v = phone.trim();
