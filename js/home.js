@@ -1537,7 +1537,10 @@ const Home = {
       // 자정이 지나 이미 그 날이면 '내일'이 아니라 '오늘' (12-21 실사용 점검)
       const nw = new Date();
       const dayWord = (t.getFullYear() === nw.getFullYear() && t.getMonth() === nw.getMonth() && t.getDate() === nw.getDate()) ? '오늘' : '내일';
-      const head = [`<b>${dayWord} ${t.getMonth() + 1}/${t.getDate()}(${U.DAYS[t.getDay()]})</b>`, wake ? `기상 ${e(String(wake.time).slice(0, 5))}` : '',
+      // 12/25 정밀 점검: 기상이 전날 밤(23:54 등)이면 '내일 · 기상 23:54'가 내일 밤으로 읽힘 → '오늘 밤 기상 23:54'
+      const offs = State.stepDayOffsets ? State.stepDayOffsets(tl, first.startTime) : [];
+      const wakeEve = wake && offs[tl.indexOf(wake)] < 0 ? (dayWord === '내일' ? '오늘 밤 ' : '전날 밤 ') : '';
+      const head = [`<b>${dayWord} ${t.getMonth() + 1}/${t.getDate()}(${U.DAYS[t.getDay()]})</b>`, wake ? `${wakeEve ? '<b>' + wakeEve + '</b>' : ''}기상 ${e(String(wake.time).slice(0, 5))}` : '',
         dep ? `<b>${e(String(dep.time).slice(0, 5))} ${from ? e(from) + ' ' : ''}출발</b>${to ? ' → ' + e(to) : ''}` : ''].filter(Boolean).join(' · ');
       const sub = `${e(String(first.startTime).slice(0, 5))} ${first.isSecret ? '비공개 일정' : e(String(first.title || '').replace(/^[🎬🔒📌🏁\s]+/g, ''))}${list.length > 1 ? ` 외 ${list.length - 1}개` : ''}`;
       return `<span class="home-tmr" style="display:block; margin-top:8px; padding:8px 10px; background:#fff; border-radius:10px; text-align:left; font-size:14px; font-weight:600; color:#1d2330; line-height:1.5;">${head}<br><span style="font-weight:500; color:#5B616E;">${sub}</span></span>`;
@@ -1677,6 +1680,13 @@ const Home = {
       const updatedSch = window.hqStore.getSchedules().find(s => s.id === hqId);
       if (!updatedSch?.timeline) return;
       let targetIdx = updatedSch.timeline.findIndex((t, i) => i > stepIdx && !t.done);
+      // 12/25 정밀 점검: 그 일정의 마지막 단계(현장 철수)를 눌렀으면 안 누른 앞 단계(메인 [완료] 등)로 되돌려 내리지 않음
+      //  → 맨 위 '오늘 일정이 모두 끝났어요 · 내일 첫 출발' / '지금 할 일'이 보이게 맨 위로 (12/24 저녁 실사용 점검 #2)
+      if (targetIdx === -1 && stepIdx === updatedSch.timeline.length - 1) {
+        const box = document.querySelector('.split-right');
+        if (box) box.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       if (targetIdx === -1) targetIdx = updatedSch.timeline.findIndex(t => !t.done);
       if (targetIdx === -1) return;   // 모두 끝났으면 그대로
       const el = document.getElementById(`route-step-${hqId}-${targetIdx}`);
