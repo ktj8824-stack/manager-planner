@@ -858,16 +858,22 @@ const Home = {
       const pending = pendingAfterDone.length || this._dayClosed(uniqueEvents) ? pendingAfterDone : pendingAll;
       // 11/18: 같은 날 여러 곳 — 버튼을 안 눌러도 다음 단계 시각이 이미 지났으면 그 단계는 넘김
       //        (뒤 일정 단계가 시작됐으면 앞 일정 단계는 넘어가고, 지금 해야 할 단계가 카드에 나옴)
+      // 12/26 정밀 점검: [출발]만 누르고 [도착]을 안 누른 채 그 뒤 단계(메인 끝 철수·다음 일정 출발)까지 시각이 지났으면
+      //   이동 카드를 붙잡지 않음 (18:06 이동 카드가 밤새 '도착 예상 01:50 · 7시간 늦음'으로 남고 22:49 다음 출발이 안 보이던 것)
+      const seqAll = uniqueEvents.filter(e => !e.forNextDay);   // 쉬는 단계('다음 일정으로 이동 준비' 등)도 메인이 끝났다는 표시라 포함
+      const mvStale = (e) => { const nx2 = seqAll[seqAll.indexOf(e) + 2]; return !!(nx2 && evAt(nx2) <= Date.now()); };
+      const mvLive = (e) => e.moving === true && !mvStale(e);
+      // 12/26 정밀 점검: 오늘 밤 기상·출발(내일 새벽 일정, 장거리 등)은 둘 다 오늘 밤 단계라 출발 시각이 되면 기상을 넘겨 출발 카드로
       let first = 0;
-      while (first < pending.length - 1 && !pending[first].moving && !pending[first + 1].forNextDay && evAt(pending[first + 1]) <= Date.now()) first++;
-      let nowEv = allPast ? null : (pending.find(e => e.moving === true) || pending[first]);
+      while (first < pending.length - 1 && !mvLive(pending[first]) && (!pending[first + 1].forNextDay || pending[first].forNextDay) && evAt(pending[first + 1]) <= Date.now()) first++;
+      let nowEv = allPast ? null : (pending.find(mvLive) || pending[first]);
       // 11/23 R15: [기상·준비]를 안 눌렀어도 다음 단계가 출발(픽업·현장 이동)이고 30분 안이면 출발 카드를 위로,
       //            기상·준비는 카드 아래 한 줄('지남' + 완료)로 접음
       const plain = (e) => String((e && e.title) || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
       if (nowEv && !nowEv.moving && /^\[기상/.test(plain(nowEv))) {
         const nx = pending[pending.indexOf(nowEv) + 1];
         const nt = plain(nx);
-        const isMove = nx && !nx.forNextDay && nx.stepCategory !== 'rest' && !/^\[(대기|식사|기상)/.test(nt) && (/^\[(픽업|현장 이동)/.test(nt) || nt.includes('출발'));
+        const isMove = nx && (!nx.forNextDay || nowEv.forNextDay) && nx.stepCategory !== 'rest' && !/^\[(대기|식사|기상)/.test(nt) && (/^\[(픽업|현장 이동)/.test(nt) || nt.includes('출발'));
         if (isMove && evAt(nx) - Date.now() <= 30 * 60000) { prepShown = nowEv; nowEv = nx; }
       }
       // 11/24: 앞 일정 단계를 완료 안 누른 채 1시간 넘게 지났고, 뒤 출발(자정 넘는 내일 일정 포함)이 30분 안이면
