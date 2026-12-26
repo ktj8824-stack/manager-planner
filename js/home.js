@@ -1987,16 +1987,23 @@ const Home = {
   },
 
   // 같은 날·같은 매니저(또는 아티스트)의 바로 앞 일정 (끝 시각 ≤ 이 일정 시작)
-  _chainPrevFor({ date, start, managerId, artistId, excludeId }) {
+  // 같은 날 바로 앞 일정 (이어서 출발 후보, 규칙을 거르기 전)
+  _prevSameDay({ date, start, managerId, artistId, excludeId }) {
     if (!date || !start) return null;
     const list = (window.hqStore?.getSchedules?.() || []).filter(s => s && s.id !== excludeId && s.date === date
       && !['취소', 'cancelled'].includes(s.status) && s.location && s.startTime && s.endTime
       && s.endTime >= s.startTime && s.endTime <= start
       && ((managerId && s.managerId === managerId) || (artistId && artistId !== 'ALL' && (s.artistId === artistId || (Array.isArray(s.artistIds) && s.artistIds.includes(artistId))))));
     list.sort((a, b) => String(b.endTime).localeCompare(String(a.endTime)));
-    // 대표 결정(12-24): 바로 앞이 출국(비행기 탑승) 배웅이면 이어서 출발하지 않음 — 배웅 뒤엔 복귀하니 공항이 출발지가 아님
-    if (list[0] && typeof isDepartureSchedule === 'function' && isDepartureSchedule(list[0])) return null;
     return list[0] || null;
+  },
+  _chainPrevFor(args) {
+    const prev = this._prevSameDay(args);
+    // 대표 결정(12-24): 바로 앞이 출국(비행기 탑승) 배웅이면 이어서 출발하지 않음 — 배웅 뒤엔 복귀하니 공항이 출발지가 아님
+    if (prev && typeof isDepartureSchedule === 'function' && isDepartureSchedule(prev)) return null;
+    // 대표 결정(12-26): 국내선 탑승 다음 일정도 이어서 안 함 — 비행기로 옮겨 갔으니 떠난 공항이 출발지가 아님 (현지 출발지를 넣게)
+    if (prev && typeof isDomesticFlight === 'function' && isDomesticFlight(prev)) return null;
+    return prev;
   },
   // 대표 결정(12-24): 소속 매니저가 [본사 전체]로 보는 남의 일정이면 담당 이름 (내 일정·본사·개인 매니저는 '')
   //  → 출발·도착·완료 버튼 대신 'OOO 담당'만 보여 실수로 남의 기록을 바꾸지 않게
@@ -2015,19 +2022,41 @@ const Home = {
   _chainFill(keep = false) {
     const dep = document.getElementById('m-sch-dep'), hint = document.getElementById('m-sch-chain-hint');
     if (!dep) return;
-    const p = this._chainFromForm();
+    const g = (id) => document.getElementById(id);
+    const args = { date: g('m-sch-date')?.value, start: g('m-sch-start')?.value, managerId: g('m-sch-mgr')?.value || '', artistId: g('m-sch-artist')?.value || '', excludeId: this._chainEditId };
+    const raw = this._prevSameDay(args);
+    const p = this._chainPrevFor(args);
     const def = dep.dataset.default || '';
-    if (p) {
-      if (keep || dep.dataset.auto === '1' || !dep.value.trim() || dep.value === def) { dep.value = p.location; dep.dataset.auto = '1'; }
-      if (hint) {
-        const on = dep.value === p.location;
-        hint.style.display = on ? 'block' : 'none';
-        hint.textContent = on ? `↪ 앞 일정 '${p.title}'(${p.endTime} 끝) 현장에서 이어서 출발해요 · 기상 단계는 빼요` : '';
-      }
-    } else {
-      if (dep.dataset.auto === '1') { dep.value = def; dep.dataset.auto = ''; }
-      if (hint) { hint.style.display = 'none'; hint.textContent = ''; }
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const show = (html) => { if (!hint) return; hint.style.display = html ? 'block' : 'none'; hint.innerHTML = html || ''; };
+    // 대표 결정(12-26): 앞 일정이 국내선 탑승이면 출발지를 비우고 현지 출발지를 넣게 (서울 숙소가 채워져 차로 바다를 건너던 것)
+    if (!p && raw && typeof isDomesticFlight === 'function' && isDomesticFlight(raw)) {
+      if (['1', 'flight', 'pick'].includes(dep.dataset.auto) || !dep.value.trim() || dep.value === def) { dep.value = ''; dep.dataset.auto = 'flight'; }
+      show(`✈️ 앞 일정 '${esc(raw.title)}'(${esc(raw.startTime)})이 국내선 탑승이라 이어서 출발하지 않아요. 도착 공항·현지 숙소처럼 이 일정의 출발지를 넣어 주세요.`);
+      return;
     }
+    if (p) {
+      // 대표 결정(12-26): 앞 일정과 4시간 넘게 떨어져 있으면 자동으로 채우지 않고 물어봄 (그 사이 숙소에 다녀오는 일이 많음)
+      const toMin = (v) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : NaN; };
+      const gap = toMin(args.start) - toMin(p.endTime);
+      const longGap = Number.isFinite(gap) && gap >= 240;
+      if (dep.dataset.auto === 'flight') { dep.value = def; dep.dataset.auto = ''; }
+      if (keep || (!longGap && (dep.dataset.auto === '1' || !dep.value.trim() || dep.value === def))) { dep.value = p.location; dep.dataset.auto = '1'; }
+      else if (longGap && dep.dataset.auto === '1' && dep.value === p.location) { dep.value = def; dep.dataset.auto = ''; }
+      if (dep.value === p.location) show(`↪ 앞 일정 '${esc(p.title)}'(${esc(p.endTime)} 끝) 현장에서 이어서 출발해요 · 기상 단계는 빼요`);
+      else if (longGap) show(`앞 일정 '${esc(p.title)}'(${esc(p.endTime)} 끝)과 ${typeof fmtMinKo === 'function' ? fmtMinKo(gap) : gap + '분'} 떨어져 있어요. 그 사이 숙소에 다녀오면 출발지를 그대로 두세요.
+        <button type="button" onclick="Home._chainApply()" style="display:block; margin-top:6px; min-height:36px; padding:0 12px; border:1px solid #3B45C4; border-radius:8px; background:#fff; color:#3B45C4; font-size:13px; font-weight:800;">↪ '${esc(p.location)}'에서 바로 출발</button>`);
+      else show('');
+    } else {
+      if (['1', 'flight', 'pick'].includes(dep.dataset.auto)) { dep.value = def; dep.dataset.auto = ''; }
+      show('');
+    }
+  },
+  _chainApply() {
+    const dep = document.getElementById('m-sch-dep'), p = this._chainFromForm();
+    if (!dep || !p) return;
+    dep.value = p.location; dep.dataset.auto = 'pick';   // 버튼으로 고른 것 (4시간 넘어도 그대로 둠)
+    this._chainFill();
   },
 
   // 입력칸 아래 장소 검색 목록 (nameId: 이름 칸, addrId: 주소 칸 — 없으면 '이름 (주소)'로 한 칸에)
@@ -2354,7 +2383,7 @@ const Home = {
       }
       App.closeModal();
       const diff = editId ? this._lastChange : null; this._lastChange = null;
-      const gone = this._departGone(schData.id);
+      const gone = [this._departGone(schData.id), typeof sleepGapNote === 'function' ? sleepGapNote((window.hqStore?.getSchedules?.() || []).find(x => x && x.id === schData.id) || schData, window.hqStore?.getSchedules?.() || []) : ''].filter(Boolean).join('\n');
       if (ownBefore && !queued) this._tellHqOwnEdit(ownBefore, schData);   // 매니저가 직접 고친 것은 본사에 알림 (기다리지 않음)
       const indieAcc = typeof Plan !== 'undefined' && Plan.isIndie();
       const okTxt = queued ? `기기에 저장했어요 · 인터넷이 연결되면 ${indieAcc ? '서버에 올려요' : '본사에 보내요'}` : editId ? '✅ 일정을 수정했어요' : '✅ 일정이 등록됐어요';

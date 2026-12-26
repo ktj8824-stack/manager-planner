@@ -63,6 +63,7 @@ const Login = {
                 <input type="password" id="login-pw" class="form-input" placeholder="비밀번호" autocomplete="${Login._fresh() ? 'new-password' : 'current-password'}" required style="${inputStyle}" /></label>
               <button type="submit" class="btn-social lg-primary">로그인</button>
             </form>
+            <button type="button" class="lg-link" onclick="Login.forgotPw()" style="align-self:center;background:none;border:0;color:#5B616E;font-size:13px;text-decoration:underline;padding:10px 6px;min-height:40px;cursor:pointer;">비밀번호를 잊었어요</button>
             <p id="login-auth-error" role="alert" aria-live="polite" style="display:none;color:#dc2626;font-size:14px;margin:4px 0 0;"></p>
             <div class="lg-hint">계정이 없다면 본사 담당자에게 요청하세요</div>
           </div>
@@ -106,6 +107,13 @@ const Login = {
     show('login-b2b-section', tab === 'b2b');
     show('login-b2c-section', tab === 'b2c');
     if (tab === 'b2b') setTimeout(() => { try { document.getElementById('login-email')?.focus(); } catch (e) { } }, 50);
+  },
+
+  // 대표 결정(12-26): 로그인 화면에 '비밀번호를 잊었어요' — 회사 계정은 본사가 매니저 메뉴에서 바꿔 줄 수 있어 본사에 요청하도록 안내
+  async forgotPw() {
+    const msg = '비밀번호를 잊으셨나요?\n회사에서 받은 계정이면 본사 담당자에게 "비밀번호를 바꿔 주세요"라고 요청해 주세요. 본사 웹 [매니저] 메뉴에서 바로 바꿀 수 있어요.\n\n혼자 일하는 매니저(이메일 가입)는 support@roadplanner.kr 로 알려 주세요.';
+    const go = (window.Ask && Ask.confirm) ? await Ask.confirm(msg, { okLabel: '메일로 문의', cancelLabel: '닫기' }) : (alert(msg), false);
+    if (go === true) location.href = 'mailto:support@roadplanner.kr?subject=' + encodeURIComponent('로드플래너 비밀번호 문의') + '&body=' + encodeURIComponent('로그인 이메일: ' + ((document.getElementById('login-email') || {}).value || '') + '\n');
   },
 
   async handleEmailLogin(e) {
