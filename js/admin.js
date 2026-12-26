@@ -2942,7 +2942,7 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="an2">
         <div class="an2-kpis">
           <div class="an2-kpi"><span>누적 일정</span><b>${total}건</b><small>이번 달 · 완료 ${done}건</small></div>
-          <div class="an2-kpi"><span>활동 아티스트</span><b>${artRows.filter(r => !r.all).length}팀</b><small>${top ? `최다: ${esc(top.name)} ${top.n}건` : '이번 달 일정 없음'}</small></div>
+          <div class="an2-kpi"><span>활동 아티스트</span><b>${allN ? artists.length : artRows.filter(r => !r.all).length}팀</b><small>${top ? `최다: ${esc(top.name)} ${top.n}건` : allN ? `전원 일정 ${allN}건` : '이번 달 일정 없음'}</small></div>
           <div class="an2-kpi"><span>운영 배차 차량</span><b>${vehicles.length}대</b><small>이번 달 배차된 차량 ${usedVeh}대</small></div>
           <div class="an2-kpi"><span>현장 지원 매니저</span><b>${managers.length}명</b><small>이번 달 담당 ${usedMgr}명</small></div>
         </div>
@@ -4336,6 +4336,13 @@ document.addEventListener('DOMContentLoaded', () => {
           const mvs = pressed.find(x => x.movingAtIso), md = mvs ? new Date(mvs.movingAtIso) : null;
           const at = md && !isNaN(md) ? `${String(md.getHours()).padStart(2, '0')}:${String(md.getMinutes()).padStart(2, '0')}에 ` : '';
           if (!(await Ask.confirm(`${schData.managerName || '매니저'}님이 ${at}이미 출발했어요.\n장소 ${prevSch.location || '미정'} → ${schData.location}\n매니저에게 전화도 해 주세요`, { okLabel: '저장' }))) return;
+        }
+        // 12/26 정밀 점검: 이미 출발한(또는 일정 중인) 일정의 담당을 바꿀 때도 저장 전에 한 번 알림 (장소 변경 확인과 같은 자리)
+        const mgrChg = !!prevSch && !!prevSch.managerId && String(prevSch.managerId) !== String(schData.managerId || '') && !ptl.some(x => x && x.done && /^\[메인/.test(String(x.label || '')));
+        if (mgrChg && pressed.some(x => /^\[(픽업|현장 이동|샵 이동|헤어|메이크업)/.test(String(x.label || '')))) {
+          const mvs = pressed.find(x => x.movingAtIso), md = mvs ? new Date(mvs.movingAtIso) : null;
+          const at = md && !isNaN(md) ? `${String(md.getHours()).padStart(2, '0')}:${String(md.getMinutes()).padStart(2, '0')}에 ` : '';
+          if (!(await Ask.confirm(`${prevSch.managerName || '지금 담당'}님이 ${at}이미 출발했어요.\n담당 ${prevSch.managerName || '미정'} → ${schData.managerName || '미정'}\n두 매니저에게 전화도 해 주세요`, { okLabel: '저장' }))) return;
         }
         if (prevSch && prevSch.date === schData.date && timeChg && pressed.length) {
           const toMin = (v) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : NaN; };
