@@ -478,7 +478,7 @@ const Home = {
     const weShow = !!window.WorkEnd && (WorkEnd.today() ? (_same(_now) || _same(_wd)) : ((_same(_now) || _same(_wd)) && _hadWork(_wd)));
     const weBusy = weShow && !WorkEnd.today() && this.currentTab !== 'schedule'
       && y === _now.getFullYear() && m === _now.getMonth() && d === _now.getDate()
-      && events.some(ev => ev && !ev.done && ev.stepCategory !== 'rest')
+      && events.some(ev => ev && !ev.done && !ev.forNextDay && ev.stepCategory !== 'rest')
       // 12-18: 그날 마지막 단계(철수)까지 눌렀으면 안 누른 앞 단계가 남아도 끝난 날 — [퇴근합시다]를 위로 ('오늘 일정이 모두 끝났어요'와 같은 기준)
       && !this._dayClosed(events);
     let html = `
@@ -883,6 +883,9 @@ const Home = {
         const nx = pending.slice(pending.indexOf(nowEv) + 1).find(isMv);
         if (nx && evAt(nx) - Date.now() <= 30 * 60000) { prepShown = nowEv; prepShown._stale = true; nowEv = nx; }
       }
+      // 12/25 대표 결정: 내일 새벽 일정의 '오늘 밤 기상' 카드는 그 시각 3시간 전부터 (18시에 끝났는데 23:54 기상이 바로 '지금 할 일'로 뜨던 것)
+      //   그 전에는 '오늘 일정이 모두 끝났어요' + 내일 첫 출발 줄('오늘 밤 기상 23:54')
+      if (nowEv && nowEv.forNextDay && !nowEv.moving && selDay === 'today' && evAt(nowEv) - Date.now() > 3 * 3600000) nowEv = null;
       if (allPast) {
         const d = this.selectedDate;
         html += `<div class="home-note">지난 일정이에요 · ${d.getMonth() + 1}/${d.getDate()}(${U.DAYS[d.getDay()]}) — 기록으로 흐리게 보여요</div>`;
@@ -890,7 +893,8 @@ const Home = {
         // 12-21 실사용 점검: 자정 넘어 끝난 날(전날 화면)은 '오늘'이 아니라 그 날짜로 (새벽 3시 숙소 도착 매니저가 '오늘 일정'·'내일 12/31'을 봄)
         const sdE = this.selectedDate, nwE = new Date();
         const prevDayE = new Date(sdE.getFullYear(), sdE.getMonth(), sdE.getDate()) < new Date(nwE.getFullYear(), nwE.getMonth(), nwE.getDate());
-        html += `<div class="home-note ok">${prevDayE ? `${sdE.getMonth() + 1}/${sdE.getDate()}(${U.DAYS[sdE.getDay()]})` : '오늘'} 일정이 모두 끝났어요. 수고하셨습니다.${this._tomorrowLine()}</div>`;
+        const eveOnly = !ordered.length;   // 오늘은 일정이 없고 내일 새벽 일정의 밤 단계만 있는 날
+        html += `<div class="home-note ok">${eveOnly ? '오늘은 일정이 없어요.' : `${prevDayE ? `${sdE.getMonth() + 1}/${sdE.getDate()}(${U.DAYS[sdE.getDay()]})` : '오늘'} 일정이 모두 끝났어요. 수고하셨습니다.`}${this._tomorrowLine()}</div>`;
       } else if (nowEv) {
         const raw = String(nowEv.title || '').replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, '').trim();
         const bm = raw.match(/^\[([^\]]+)\]\s*(.*)$/);
@@ -900,6 +904,8 @@ const Home = {
         let dest = '';
         if (tt.includes('숙소 픽업') || tt.includes('픽업 및 출발')) dest = nowEv.shopAddress || nowEv.shopName || nowEv.locationAddress || nowEv.location || '';
         else if (tt.includes('복귀') || tt.includes('철수')) dest = nowEv.departureAddress || nowEv.departurePlace || '';
+        // 12/25 대표 결정: 샵 단계(헤어·메이크업) 카드의 주소·길안내는 현장이 아니라 샵
+        else if (/^\[(헤어|메이크업)/.test(tt)) dest = nowEv.shopAddress || nowEv.shopName || nowEv.locationAddress || nowEv.location || '';
         else dest = nowEv.locationAddress || nowEv.location || '';
         if (/^\[(대기|식사|기상)/.test(tt) || nowEv.stepCategory === 'rest') dest = '';   // 기상·대기 단계는 길안내 없음
         const nowWrapNoDrive = tt.includes('철수') && (/같은 장소|숙소 도착|탑승 완료|다음 일정으로/.test(tt) || (typeof samePlace === 'function' && samePlace(`${nowEv.departureAddress || ''} ${nowEv.departurePlace || ''}`, `${nowEv.locationAddress || ''} ${nowEv.location || ''}`)));
@@ -1890,7 +1896,7 @@ const Home = {
                 <input type="checkbox" id="m-sch-shop-needed" ${v.shopNeeded ? 'checked' : ''} onchange="document.getElementById('m-sch-shop-fields').style.display = this.checked ? 'block' : 'none';" style="width:18px; height:18px; accent-color:#ec4899;" /> 경유함</label>
             </div>
             <div id="m-sch-shop-fields" style="display:${v.shopNeeded ? 'block' : 'none'}; padding-top:10px;">
-              <label style="${L}">샵 이름</label><input type="text" id="m-sch-shop-name" value="${esc(v.shopName)}" placeholder="예: 정샘물 청담본점" style="${I} margin-bottom:8px;" />
+              <label style="${L}">샵 이름</label><input type="text" id="m-sch-shop-name" value="${esc(v.shopName)}" placeholder="예: 청담 헤어샵" style="${I} margin-bottom:8px;" />
               <label style="${L}">샵 주소</label><input type="text" id="m-sch-shop-addr" value="${esc(v.shopAddr)}" placeholder="예: 서울 강남구 도산대로 ..." style="${I}" />
             </div>
           </div>
@@ -2303,6 +2309,10 @@ const Home = {
 
     const btn = g('m-sch-submit');
     const label = btn ? btn.textContent : '';
+    // 12/25: 인터넷이 끊겨 기기에만 저장됐으면 그렇게 말하고(본사에 간 것처럼 읽히지 않게), 창을 닫음
+    //   (서버 전송 실패를 '저장하지 못했어요'로 알리고 창을 남겨, 다시 누르면 새 일정이 두 개 생기던 것도 같이)
+    let queued = navigator.onLine === false;
+    const soft = async (fn) => { try { return await fn(); } catch (e) { if (!e || !e.localSaved) throw e; queued = true; } };
     this._submittingSchedule = true;
     if (btn) { btn.disabled = true; btn.style.opacity = '0.7'; btn.textContent = '동선 계산 중… (최대 10초)'; }
     try {
@@ -2312,11 +2322,11 @@ const Home = {
         if (editId && window.hqStore.updateSchedule) {
           const before = (window.hqStore.getSchedules?.() || []).find(s => s.id === editId);
           schData.timeline = await window.hqStore.buildTimelineCapped(schData);
-          await window.hqStore.updateSchedule(editId, schData);
+          await soft(() => window.hqStore.updateSchedule(editId, schData));
           this._lastChange = Home.timeDiff(before, schData);
-          await window.hqStore.addStatusLog?.(editId, { label: `[일정 수정] ${title} ${dateVal} ${startVal}`, managerName: window.SupabaseClient?.currentProfile?.name || '', ack: managerId && managerId !== window.SupabaseClient?.currentUser?.id ? { need: true, managerId } : undefined });
+          await soft(() => window.hqStore.addStatusLog?.(editId, { label: `[일정 수정] ${title} ${dateVal} ${startVal}`, managerName: window.SupabaseClient?.currentProfile?.name || '', ack: managerId && managerId !== window.SupabaseClient?.currentUser?.id ? { need: true, managerId } : undefined }));
         } else {
-          await window.hqStore.saveSchedule(schData);
+          await soft(() => window.hqStore.saveSchedule(schData));
         }
       } else {
         State.addSchedule(schData);
@@ -2324,8 +2334,10 @@ const Home = {
       App.closeModal();
       const diff = editId ? this._lastChange : null; this._lastChange = null;
       const gone = this._departGone(schData.id);
-      if (diff || gone) Ask.alert([editId ? '✅ 일정을 수정했어요' : '✅ 일정이 등록됐어요', gone, diff].filter(Boolean).join('\n'), { okLabel: '확인' });
-      else U.toast(editId ? '✅ 일정을 수정했어요.' : '✅ 일정이 등록됐어요!');
+      const indieAcc = typeof Plan !== 'undefined' && Plan.isIndie();
+      const okTxt = queued ? `기기에 저장했어요 · 인터넷이 연결되면 ${indieAcc ? '서버에 올려요' : '본사에 보내요'}` : editId ? '✅ 일정을 수정했어요' : '✅ 일정이 등록됐어요';
+      if (diff || gone) Ask.alert([okTxt, gone, diff].filter(Boolean).join('\n'), { okLabel: '확인' });
+      else U.toast(okTxt);
       if (window.Ads) Ads.moment(editId ? 'schedule-edit' : 'schedule');
       const parts = dateVal.split('-').map(Number);
       if (parts.length === 3) this.selectedDate = new Date(parts[0], parts[1] - 1, parts[2]);

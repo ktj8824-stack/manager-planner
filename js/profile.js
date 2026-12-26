@@ -170,7 +170,7 @@ const Profile = {
           </div>
           <button type="button" class="me-withdraw" onclick="Profile.withdraw()" style="display:block;margin:14px auto 0;background:none;border:0;padding:8px 12px;color:#94a3b8;font-size:13px;text-decoration:underline;cursor:pointer;font-family:inherit;">회원 탈퇴</button>
           <div class="me-foot">
-            <button type="button" onclick="Profile.showVersion()">v1.0.0</button> ·
+            <button type="button" onclick="Profile.showVersion()">${Profile.webVersion() ? '화면 v' + Profile.webVersion() : '버전 정보'}</button> ·
             <button type="button" onclick="window.open('./terms.html', '_blank', 'noopener')">이용약관</button> ·
             <button type="button" onclick="window.open('./privacy.html', '_blank', 'noopener')">개인정보처리방침</button> ·
             <button type="button" onclick="window.open('./location-terms.html', '_blank', 'noopener')">위치기반서비스 이용약관</button> ·
@@ -590,7 +590,7 @@ const Profile = {
 
   async editContact() {
     const current = window.SupabaseClient?.currentProfile?.phone || localStorage.getItem('bp_user_phone') || '';
-    const phone = await Ask.text({ title: '휴대폰 번호', desc: '본사 긴급 연락처에도 반영돼요.', value: current, kind: 'tel', placeholder: '010-1234-5678', max: 20,
+    const phone = await Ask.text({ title: '휴대폰 번호', desc: typeof Plan !== 'undefined' && Plan.isIndie() ? '내 연락처로 저장돼요.' : '본사 긴급 연락처에도 반영돼요.', value: current, kind: 'tel', placeholder: '010-1234-5678', max: 20,
       validate: (x) => { const t = String(x).trim(); return !t || /^0\d{1,2}-?\d{3,4}-?\d{4}$/.test(t) ? '' : '번호 형식을 확인해 주세요. (예: 010-1234-5678)'; } });
     if (phone === null) return;
     const v = phone.trim();
@@ -616,7 +616,18 @@ const Profile = {
     }
   },
 
+  // 앱 화면 버전 = 불러온 스크립트의 ?v= 번호 (앱 껍데기 버전은 스토어에서 따로 올라감)
+  webVersion() {
+    try {
+      // 파일마다 바꿀 때만 번호를 올리므로 가장 큰 번호가 지금 화면 버전
+      const nums = [...document.scripts].map(x => +((x.src || '').match(/[?&]v=(\d+)/) || [])[1] || 0);
+      const v = Math.max(0, ...nums);
+      return v ? String(v) : '';
+    } catch (e) { return ''; }
+  },
+
   showVersion() {
-    U.toast('현재 최신 버전을 사용 중이에요. (v1.0.0)');
+    const v = this.webVersion();
+    Ask.alert(`${v ? '화면 버전 v' + v + '\n\n' : ''}앱 화면은 열 때마다 자동으로 최신으로 바뀌어요.\n앱 자체 업데이트는 앱스토어·플레이스토어에서 확인해 주세요.`);
   }
 };

@@ -11,7 +11,7 @@ const { chromium } = require('playwright');
  await p.click('#btn-open-add-schedule'); await p.waitForTimeout(600);
  await p.evaluate(() => { const set = (id, v) => { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); };
    const d = new Date(Date.now() + 3 * 864e5); set('form-date', d.toISOString().slice(0, 10)); set('form-title', '음악중심 사전녹화'); set('form-start-time', '14:00'); set('form-end-time', '18:00');
-   set('form-location', 'MBC 상암'); set('form-location-address', '서울 마포구 성암로 267'); set('form-departure-place', '청담동 숙소'); });
+   set('form-location', 'MBC 상암'); set('form-location-address', '서울 마포구 성암로 267'); set('form-departure-place', '청담동 숙소'); set('form-manager', 'mgr_2'); });   // 담당은 미리 골라져 있지 않음 (12/25 대표 결정)
  await p.waitForTimeout(700); const busy = await p.evaluate(() => document.querySelector('.sr-basis')?.className);
  await p.waitForTimeout(1800);
  const r = await p.evaluate(() => ({ basis: document.querySelector('.sr-basis')?.innerText, lead: document.querySelector('.sr-lead b')?.innerText, calls: window.__calls, btn: document.getElementById('sch-side-submit')?.innerText }));
