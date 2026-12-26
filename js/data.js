@@ -466,6 +466,7 @@ const State = {
     }));
 
     const hqIds = new Set(hqScheds.map(hs => hs.id));
+    const hqAll = this._hqStoreIds();   // 12/27: 서버 일정(UUID)도 본사 스토어 것은 로컬 목록에서 뺌
     // 본사 일정(sch_로 시작하거나 isHQ)은 본사 스토어(hqScheds)에서만 단일 소스로 공급받으며,
     // 본사에서 삭제/이동된 일정이 로컬 캐시(bp_schedules_v2)의 유령 일정으로 부활하지 않도록 엄격히 차단
     const filteredLocal = localScheds.filter(s => {
@@ -473,11 +474,21 @@ const State = {
       if (s.isHQ || (typeof s.id === 'string' && s.id.startsWith('sch_'))) {
         return false;
       }
-      return !s.id || !hqIds.has(s.id);
+      return !s.id || (!hqIds.has(s.id) && !hqAll.has(s.id));
     });
     return [...filteredLocal, ...hqScheds];
   },
 
+
+  // 본사 스토어에 있는 모든 일정의 id·서버 id (상태·담당과 상관없이)
+  _hqStoreIds() {
+    const out = new Set();
+    try {
+      ((window.hqStore && window.hqStore.getSchedules && window.hqStore.getSchedules()) || [])
+        .forEach(x => { if (x && x.id) out.add(x.id); if (x && x.remoteId) out.add(x.remoteId); });
+    } catch (e) { }
+    return out;
+  },
 
   // 길안내용 장소 정보 (지금 할 일·자동 길안내가 픽업/복귀 목적지를 찾을 때 사용)
   _placeFields(hs) {
@@ -524,11 +535,16 @@ const State = {
   calculateDailyEvents(y, m, d) {
     const hqScheds = this.getHQSchedulesForDate(y, m, d);
     const hqIds = new Set((hqScheds || []).map(hs => hs.id));
+    // 12/27 정밀 점검: 본사 스토어는 저장할 때마다 전체 일정을 옛 키(bp_schedules_v2)에도 써서 여기 로컬 목록에 섞여 들어옴.
+    //   서버에서 받은 일정은 id 가 'sch_'가 아닌 UUID라, 그날 일정이 모두 취소됐거나(취소는 hqScheds에서 빠짐)
+    //   소속 매니저에게 남의 일정만 있는 날엔 그 일정이 '매니저 기상 및 출근 준비 · 숙소 픽업…' 임시 동선으로 되살아남 (남의 비공개 일정 포함)
+    //   → 본사 스토어에 있는 일정(상태·담당과 상관없이)은 로컬 목록에서 뺌
+    const hqAll = this._hqStoreIds();
     let scheds = this.schedules.filter(s => {
       if (!s || !s.date) return false;
       // 본사 일정(sch_ 또는 isHQ)은 본사 스토어에서만 처리되므로 로컬 잔여 데이터 배제
       if (s.isHQ || (typeof s.id === 'string' && s.id.startsWith('sch_'))) return false;
-      if (s.id && hqIds.has(s.id)) return false;
+      if (s.id && (hqIds.has(s.id) || hqAll.has(s.id))) return false;
       const sd = (s.date instanceof Date) ? s.date : new Date(s.date);
       if (isNaN(sd)) return false;
       return sd.getFullYear()===y && sd.getMonth()===m && sd.getDate()===d;
