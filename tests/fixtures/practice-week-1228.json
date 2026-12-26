@@ -1,0 +1,67 @@
+{
+  "about": "실무 예시 한 주 (12/28 월 ~ 1/3 일) — 루나스 컴백 주 · 에이펙스 간사이 공연 준비 주. 회사·사람·샵 상호는 가상, 주소는 실제 건물(지도 검색용). 같은 날 뒤 일정은 4시간 안이면 앞 현장에서 이어서 출발(chain).",
+  "tag": "practice-1228",
+  "places": {
+    "dorm_lunas": ["루나스 숙소 (한남더힐)", "서울 용산구 독서당로 111"],
+    "dorm_apex": ["에이펙스 숙소 (메세나폴리스)", "서울 마포구 양화로 45"],
+    "hq_practice": ["KJM 사옥 지하 연습실", "서울 강남구 테헤란로 152"],
+    "hq_studio": ["KJM 사옥 3층 스튜디오", "서울 강남구 테헤란로 152"],
+    "hq_meeting": ["KJM 사옥 회의실", "서울 강남구 테헤란로 152"],
+    "hq_record": ["KJM 사옥 녹음실", "서울 강남구 테헤란로 152"],
+    "daelim": ["대림창고", "서울 성동구 성수이로 78"],
+    "yes24": ["YES24 라이브홀", "서울 광진구 구천면로 20"],
+    "mbc": ["MBC 상암 신사옥 공개홀", "서울 마포구 성암로 267"],
+    "sbs": ["SBS 프리즘타워 공개홀", "서울 마포구 상암산로 82"],
+    "coex": ["코엑스 컨퍼런스룸", "서울 강남구 영동대로 513"],
+    "rolling": ["롤링홀 (합주 대관)", "서울 마포구 어울마당로 35"]
+  },
+  "shops": {
+    "luce": ["루체 헤어&메이크업 청담", "서울 강남구 압구정로 343"],
+    "bloom": ["블룸 뷰티 삼성", "서울 강남구 테헤란로 521"],
+    "hyde": ["하이드 뷰티 반포", "서울 서초구 신반포로 176"]
+  },
+  "artists": {
+    "루나스": { "dorm": "dorm_lunas", "match": "루나스%" },
+    "에이펙스": { "dorm": "dorm_apex", "match": "에이펙스%|APEX%" }
+  },
+  "schedules": [
+    { "k": "L1228a", "artist": "루나스", "date": "2026-12-28", "start": "10:00", "end": "13:00", "title": "컴백 타이틀곡 안무 연습", "category": "recording", "place": "hq_practice", "notes": "안무팀 10시 입실 · 거울 앞 동선 정리" },
+    { "k": "L1228b", "artist": "루나스", "date": "2026-12-28", "start": "14:00", "end": "16:00", "title": "보컬 레슨 (라이브 대비)", "category": "recording", "place": "hq_practice", "chain": true, "notes": "점심 후 바로 · 같은 층 레슨실" },
+    { "k": "L1228c", "artist": "루나스", "date": "2026-12-28", "start": "16:30", "end": "18:00", "title": "쇼케이스 의상 피팅", "category": "meeting", "place": "hq_studio", "chain": true, "notes": "스타일리스트팀 사옥 방문 · 2벌씩" },
+    { "k": "L1228d", "artist": "루나스", "date": "2026-12-28", "start": "19:30", "end": "21:30", "title": "자체 콘텐츠 촬영 (컴백 비하인드)", "category": "shooting", "place": "daelim", "chain": true, "notes": "촬영팀 19시 세팅" },
+
+    { "k": "L1229a", "artist": "루나스", "date": "2026-12-29", "start": "10:00", "end": "12:00", "title": "컴백 매거진 화보 촬영", "category": "shooting", "place": "daelim", "shop": "luce", "notes": "샵 경유 · 의상 3착장" },
+    { "k": "L1229b", "artist": "루나스", "date": "2026-12-29", "start": "13:30", "end": "15:00", "title": "매거진 인터뷰", "category": "broadcast", "place": "hq_meeting", "chain": true, "notes": "기자 2명 · 사진 없음" },
+    { "k": "L1229c", "artist": "루나스", "date": "2026-12-29", "start": "15:30", "end": "17:00", "title": "쇼케이스 안무 최종 점검", "category": "recording", "place": "hq_practice", "chain": true },
+
+    { "k": "L1230a", "artist": "루나스", "date": "2026-12-30", "start": "12:00", "end": "14:00", "title": "쇼케이스 무대 리허설", "category": "event", "place": "yes24", "shop": "luce", "notes": "음향·조명 체크 · 인이어 착용" },
+    { "k": "L1230b", "artist": "루나스", "date": "2026-12-30", "start": "16:00", "end": "17:00", "title": "미디어 쇼케이스", "category": "event", "place": "yes24", "chain": true, "notes": "기자 질의응답 20분" },
+    { "k": "L1230c", "artist": "루나스", "date": "2026-12-30", "start": "20:00", "end": "21:00", "title": "팬 쇼케이스", "category": "event", "place": "yes24", "chain": true, "notes": "같은 장소 · 대기실 유지" },
+
+    { "k": "L1231a", "artist": "루나스", "date": "2026-12-31", "start": "10:00", "end": "12:00", "title": "연말 무대 동선 연습", "category": "recording", "place": "hq_practice" },
+
+    { "k": "L0101a", "artist": "루나스", "date": "2027-01-01", "start": "15:00", "end": "17:00", "title": "신년 인사 영상 촬영", "category": "shooting", "place": "hq_studio", "notes": "한복 착장" },
+
+    { "k": "L0102a", "artist": "루나스", "date": "2027-01-02", "start": "07:30", "end": "08:30", "title": "음악중심 드라이 리허설", "category": "music_show", "place": "mbc", "shop": "luce", "notes": "카메라 없이 동선만 · 대기실 B-3" },
+    { "k": "L0102b", "artist": "루나스", "date": "2027-01-02", "start": "09:30", "end": "10:30", "title": "음악중심 카메라 리허설", "category": "music_show", "place": "mbc", "chain": true },
+    { "k": "L0102c", "artist": "루나스", "date": "2027-01-02", "start": "11:30", "end": "12:30", "title": "음악중심 사전녹화", "category": "music_show", "place": "mbc", "chain": true, "notes": "팬 입장 11:00" },
+    { "k": "L0102d", "artist": "루나스", "date": "2027-01-02", "start": "15:15", "end": "16:30", "title": "음악중심 생방송", "category": "music_show", "place": "mbc", "chain": true },
+    { "k": "L0102e", "artist": "루나스", "date": "2027-01-02", "start": "19:00", "end": "21:00", "title": "영상통화 팬사인회", "category": "fansign", "place": "hq_studio", "chain": true, "notes": "멤버별 태블릿 5대" },
+
+    { "k": "L0103a", "artist": "루나스", "date": "2027-01-03", "start": "06:30", "end": "07:30", "title": "인기가요 드라이 리허설", "category": "music_show", "place": "sbs", "shop": "bloom", "notes": "새벽 샵 · 대기실 12층" },
+    { "k": "L0103b", "artist": "루나스", "date": "2027-01-03", "start": "08:00", "end": "09:00", "title": "인기가요 카메라 리허설", "category": "music_show", "place": "sbs", "chain": true },
+    { "k": "L0103c", "artist": "루나스", "date": "2027-01-03", "start": "09:30", "end": "10:30", "title": "인기가요 사전녹화", "category": "music_show", "place": "sbs", "chain": true },
+    { "k": "L0103d", "artist": "루나스", "date": "2027-01-03", "start": "15:20", "end": "16:30", "title": "인기가요 생방송", "category": "music_show", "place": "sbs", "chain": true },
+    { "k": "L0103e", "artist": "루나스", "date": "2027-01-03", "start": "18:30", "end": "20:30", "title": "대면 팬사인회", "category": "fansign", "place": "coex", "chain": true, "notes": "응모 당첨 100명" },
+
+    { "k": "A1228a", "artist": "에이펙스", "date": "2026-12-28", "start": "11:00", "end": "14:00", "title": "간사이 공연 안무 연습", "category": "recording", "place": "hq_practice" },
+    { "k": "A1228b", "artist": "에이펙스", "date": "2026-12-28", "start": "15:30", "end": "18:30", "title": "밴드 합주 리허설", "category": "recording", "place": "rolling", "chain": true, "notes": "세션 4명 · 인이어 점검" },
+    { "k": "A1228c", "artist": "에이펙스", "date": "2026-12-28", "start": "19:30", "end": "21:00", "title": "공연 의상 피팅", "category": "meeting", "place": "hq_studio", "chain": true },
+
+    { "k": "A1229a", "artist": "에이펙스", "date": "2026-12-29", "start": "10:00", "end": "14:00", "title": "공연 런스루 (전곡)", "category": "recording", "place": "hq_practice", "notes": "세트리스트 순서대로 · 멘트 포함" },
+    { "k": "A1229b", "artist": "에이펙스", "date": "2026-12-29", "start": "15:00", "end": "16:30", "title": "출국 전 공연 회의", "category": "meeting", "place": "hq_meeting", "chain": true, "notes": "현지 스태프 화상 연결" },
+
+    { "k": "A0103a", "artist": "에이펙스", "date": "2027-01-03", "start": "13:00", "end": "17:00", "title": "신곡 가이드 녹음", "category": "recording", "place": "hq_record", "notes": "프로듀서 13시" },
+    { "k": "A0103b", "artist": "에이펙스", "date": "2027-01-03", "start": "18:30", "end": "20:30", "title": "자체 콘텐츠 촬영 (공연 비하인드)", "category": "shooting", "place": "daelim", "chain": true }
+  ]
+}

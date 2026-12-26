@@ -909,6 +909,15 @@ const Home = {
         else if (/^\[(헤어|메이크업)/.test(tt)) dest = nowEv.shopAddress || nowEv.shopName || nowEv.locationAddress || nowEv.location || '';
         else dest = nowEv.locationAddress || nowEv.location || '';
         if (/^\[(대기|식사|기상)/.test(tt) || nowEv.stepCategory === 'rest') dest = '';   // 기상·대기 단계는 길안내 없음
+        // 12/27 실무 일정 점검: 같은 건물에서 이어지는 일정(드라이 → 카메라 리허설, 연습 → 레슨)의 메인 카드엔 길안내가 필요 없음
+        //  (이벤트의 출발지는 복귀 길안내용으로 첫 출발지까지 거슬러 올라가 있어서, 일정에 저장된 바로 앞 출발지로 봄)
+        if (/^\[메인/.test(tt) && typeof samePlace === 'function') {
+          try {
+            const hs = nowEv.hqScheduleId ? (window.hqStore?.getSchedules?.() || []).find(x => x && x.id === nowEv.hqScheduleId) : null;
+            const d = hs && hs.departure && typeof hs.departure === 'object' ? hs.departure : null;
+            if (d && samePlace(`${d.address || ''} ${d.place || ''}`, `${hs.locationAddress || ''} ${hs.location || ''}`)) dest = '';
+          } catch (e) { }
+        }
         const nowWrapNoDrive = tt.includes('철수') && (/같은 장소|숙소 도착|탑승 완료|다음 일정으로/.test(tt) || (typeof samePlace === 'function' && samePlace(`${nowEv.departureAddress || ''} ${nowEv.departurePlace || ''}`, `${nowEv.locationAddress || ''} ${nowEv.location || ''}`)));
         const isDrive = !nowWrapNoDrive && nowEv.stepCategory !== 'rest' && !/^\[(대기|식사|기상)/.test(tt) && (tt.includes('출발') || tt.includes('이동') || tt.includes('픽업') || tt.includes('철수') || nowEv.moving === true);
         const canAct = nowEv.isHQ && nowEv.hqScheduleId;
