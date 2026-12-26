@@ -33,7 +33,8 @@ const block = (p) => p.route(/^https?:\/\/(?!127\.0\.0\.1|localhost|0\.0\.0\.0)/
   await p.evaluate(() => { localStorage.setItem('bp_user_role', 'ceo'); localStorage.setItem('bp_manager_id', 'mgr_ceo'); hqStore.saveSchedules(hqStore.getSchedules().filter(s => s.id !== 'o1')); });
   // ③ 이미 지난 첫 출발
   await at('2027-03-10T15:30');
-  await p.tap('.home-fab'); await p.waitForTimeout(400);
+  // 12/26: 화면 높이 720 이하(이 흉내 664)는 떠 있는 [+] 대신 위 '+ 일정'
+  await p.tap((await p.locator('.home-fab').isVisible()) ? '.home-fab' : '.hf-new'); await p.waitForTimeout(400);
   await p.fill('#m-sch-title', '급한 화보'); await p.selectOption('#m-sch-artist', { index: 1 }); await p.fill('#m-sch-start', '16:00'); await p.fill('#m-sch-end', '18:00');
   await p.fill('#m-sch-loc', '성수 스튜디오'); await p.fill('#m-sch-dep', '용산 숙소');
   await p.tap('#m-sch-title'); await p.tap('#m-sch-dep'); await p.waitForTimeout(150); await p.keyboard.type('청담 사옥'); R.depTyped = await p.inputValue('#m-sch-dep');

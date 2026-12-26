@@ -1916,7 +1916,7 @@ const Home = {
           </div>
 
           <div style="display:flex; gap:8px; margin-top:8px;">
-            <button type="button" onclick="App.closeModal();" style="flex:1; padding:14px 0; border:1px solid #cbd5e1; background:#fff; color:#475569; border-radius:10px; font-size:15px; font-weight:700;">취소</button>
+            <button type="button" onclick="Home._cancelRegister();" style="flex:1; padding:14px 0; border:1px solid #cbd5e1; background:#fff; color:#475569; border-radius:10px; font-size:15px; font-weight:700;">취소</button>
             <button type="submit" id="m-sch-submit" style="flex:2; padding:14px 0; border:none; background:#3B45C4; color:#fff; border-radius:10px; font-size:15px; font-weight:700;">${edit ? '수정 저장' : '일정 등록 완료'}</button>
           </div>
         </form>
@@ -1954,6 +1954,20 @@ const Home = {
     ['m-sch-date', 'm-sch-start', 'm-sch-mgr', 'm-sch-artist'].forEach(id => document.getElementById(id)?.addEventListener('change', () => this._chainFill()));
     if (!edit) this._chainFill();
     else if (edit.departure && edit.departure.chained) this._chainFill(true);
+    // 12/26 정밀 점검: 쓰다가 [취소]를 누르면 묻지 않고 닫혀 쓴 내용이 사라지던 것 → 열 때 값을 기억해 두고 바뀌었으면 한 번 묻기
+    this._regSnap = this._regValues();
+  },
+
+  _regValues() {
+    return [...document.querySelectorAll('#app-modal input, #app-modal select, #app-modal textarea')]
+      .filter(e => e.id && e.type !== 'hidden').map(e => e.id + '=' + (e.type === 'checkbox' ? e.checked : e.value)).join('|');
+  },
+  async _cancelRegister() {
+    const now = this._regValues();
+    if (this._regSnap != null && now !== this._regSnap
+      && !(await Ask.confirm('쓰던 내용이 있어요. 지우고 닫을까요?', { okLabel: '지우고 닫기', cancelLabel: '계속 쓰기' }))) return;
+    this._regSnap = null;
+    App.closeModal();
   },
 
   // 칩 모양 (등록 창 '해외 투어' 아래 비행기 탑승 / 현지 일정)
@@ -2440,7 +2454,7 @@ const Home = {
       if (a !== true) return;
     } else {
       // 우천 취소 등: 지우지 않고 '취소됨'으로 남기면 기록·경비 연결이 유지됨
-      const a = await Ask.confirm(`"${sch.title}" (${sch.date} ${sch.startTime}) 일정을 어떻게 할까요?\n'취소됨으로 남기기'는 기록·경비를 남기고 동선·알림에서만 빼요.\n'삭제'는 담당 매니저 화면에서도 완전히 사라져요.`, { okLabel: '삭제', danger: true, extraLabel: '🌧️ 취소됨으로 남기기 (기록 유지)', cancelLabel: '닫기' });
+      const a = await Ask.confirm(`"${sch.title}" (${sch.date} ${sch.startTime}) 일정을 어떻게 할까요?\n'취소됨으로 남기기'는 기록·경비를 남기고 동선·알림에서만 빼요.\n'삭제'는 ${(window.Plan && typeof Plan.isIndie === 'function' && Plan.isIndie()) ? '내 화면에서' : '담당 매니저 화면에서도'} 완전히 사라져요.`, { okLabel: '삭제', danger: true, extraLabel: '🌧️ 취소됨으로 남기기 (기록 유지)', cancelLabel: '닫기' });
       if (a === 'extra') {
         const why = await Ask.text({ title: '취소 이유 (선택)', placeholder: '예: 우천 취소', value: '' });
         if (why === null) return;

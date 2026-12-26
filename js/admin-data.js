@@ -1332,7 +1332,11 @@ class HQDataStore {
         contactName: (row.contact_info && row.contact_info.name) || existing?.contactName || '',
         contactPhone: (row.contact_info && row.contact_info.phone) || existing?.contactPhone || '',
         series: row.series || existing?.series || null,
-        flight: (row.departure_info && typeof row.departure_info.flight === 'boolean') ? row.departure_info.flight : existing?.flight
+        flight: (row.departure_info && typeof row.departure_info.flight === 'boolean') ? row.departure_info.flight : existing?.flight,
+        // 12/25 정밀 점검: 본사가 고른 행사장 상세 주소·좌표 (departure_info 안에 보관)
+        ...(row.departure_info && row.departure_info.venueAddress ? { locationAddress: String(row.departure_info.venueAddress) } : {}),
+        ...(row.departure_info && Number.isFinite(Number(row.departure_info.venueLat)) && row.departure_info.venueLat != null && row.departure_info.venueLng != null
+          ? { lat: Number(row.departure_info.venueLat), lng: Number(row.departure_info.venueLng) } : {})
       });
       outbox[id] = { ...(entry || {}), remoteId: row.id, created: true, pending: false };
     }
@@ -1736,9 +1740,21 @@ class HQDataStore {
   _departureInfo(schedule) {
     const d = schedule.departure;
     const hasFlight = typeof schedule.flight === 'boolean';
-    if (!(d && typeof d === 'object')) return hasFlight ? { ...(d ? { place: String(d), address: String(d) } : {}), flight: schedule.flight } : (d || {});
-    const base = { ...d };
-    if (hasFlight) base.flight = schedule.flight; else delete base.flight;
+    let base;
+    if (!(d && typeof d === 'object')) base = hasFlight ? { ...(d ? { place: String(d), address: String(d) } : {}), flight: schedule.flight } : (d || {});
+    else { base = { ...d }; if (hasFlight) base.flight = schedule.flight; else delete base.flight; }
+    // 12/25 정밀 점검: 본사가 고른 행사장 상세 주소·좌표가 서버에 안 가서 다른 기기(매니저 폰)는 장소 이름으로만 길안내하던 것
+    //  서버에 열이 없어 flight 처럼 departure_info(JSON) 안에 같이 넣음 (이름과 같은 글자면 넣지 않음)
+    const addr = String(schedule.locationAddress || '').trim();
+    const lat = Number(schedule.lat ?? schedule.locationLat), lng = Number(schedule.lng ?? schedule.locationLng);
+    const hasAddr = !!addr && addr !== String(schedule.location || '').trim();
+    const hasXY = Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0;
+    if (typeof base !== 'object' || base === null) {
+      if (!hasAddr) return base;
+      base = { place: String(base), address: String(base) };
+    }
+    if (hasAddr) base.venueAddress = addr.slice(0, 300); else delete base.venueAddress;
+    if (hasAddr && hasXY) { base.venueLat = lat; base.venueLng = lng; } else { delete base.venueLat; delete base.venueLng; }
     return base;
   }
 
