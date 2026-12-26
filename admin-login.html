@@ -302,6 +302,13 @@
       </button>
 
       <div id="login-error" class="error-msg"></div>
+      <!-- 대표 결정(12-26): 비밀번호를 잊었을 때 -->
+      <button type="button" id="forgot-pw-btn" onclick="var h=document.getElementById('forgot-pw-hint'); h.hidden=!h.hidden;"
+        style="display:block; margin:10px auto 0; background:none; border:0; color:#5B616E; font-size:13px; text-decoration:underline; padding:8px; min-height:36px; cursor:pointer;">비밀번호를 잊었어요</button>
+      <div id="forgot-pw-hint" hidden style="margin-top:6px; padding:12px 14px; border-radius:12px; background:#F4F5FB; color:#374151; font-size:13px; line-height:1.6;">
+        본사 관리자·매니저 계정은 대표 계정의 <b>[매니저]</b> 메뉴에서 비밀번호를 바꿀 수 있어요.<br>
+        대표 계정 비밀번호는 <a href="mailto:support@roadplanner.kr?subject=%EB%A1%9C%EB%93%9C%ED%94%8C%EB%9E%98%EB%84%88%20%EB%B9%84%EB%B0%80%EB%B2%88%ED%98%B8%20%EB%AC%B8%EC%9D%98" style="color:#3B45C4; font-weight:700;">support@roadplanner.kr</a> 로 알려 주세요.
+      </div>
       <div id="login-success" class="success-msg"></div>
     </form>
 

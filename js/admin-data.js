@@ -73,6 +73,41 @@ function arriveDescFor(s) {
   return isDepartureSchedule(s) ? '공항 도착 (국제선 수속 여유)' : isDomesticFlight(s) ? '공항 도착 (국내선 수속 여유)' : '현장 도착 완료';
 }
 window.arriveBufferFor = arriveBufferFor;
+// 대표 결정(12-26): 잠잘 시간 경고 — 같은 매니저의 앞 일정 끝 → 이 일정 기상, 이 일정 끝 → 다음 일정 기상이 5시간 안이면 한 줄
+//  (이어서 출발이라 기상이 없는 일정은 뺌. 앞 일정은 끝난 시각 기준이라 복귀 이동 시간은 안 셈)
+const SLEEP_SHORT_MIN = 300;
+function sleepGapNote(s, list) {
+  try {
+    if (!s || !s.date || !s.startTime) return '';
+    const hm = (v) => { const m = /^(\d{1,2}):(\d{2})/.exec(String(v || '')); return m ? +m[1] * 60 + +m[2] : NaN; };
+    const at = (date, min) => { const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(date || '')); return d ? new Date(+d[1], +d[2] - 1, +d[3], 0, min).getTime() : NaN; };
+    const endAt = (x) => { const st = hm(x.startTime), en = hm(x.endTime); return Number.isFinite(en) ? at(x.date, en + (en < st ? 1440 : 0)) : NaN; };
+    const wakeAt = (x) => {
+      if (x.departure && typeof x.departure === 'object' && x.departure.chained) return NaN;
+      const w = (Array.isArray(x.timeline) ? x.timeline : []).find(t => t && t.time && /^\[기상/.test(String(t.label || '')));
+      if (!w) return NaN;
+      const wm = hm(w.time), st = hm(x.startTime);
+      return at(x.date, wm - (wm > st ? 1440 : 0));
+    };
+    const fmt = (min) => `${Math.floor(min / 60)}시간${min % 60 ? ' ' + (min % 60) + '분' : ''}`;
+    const clock = (ms) => { const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; };
+    const day = (ms) => { const d = new Date(ms); return `${d.getMonth() + 1}/${d.getDate()}`; };
+    const mine = (Array.isArray(list) ? list : []).filter(x => x && x.id !== s.id && s.managerId && x.managerId === s.managerId && !['취소', 'cancelled'].includes(x.status) && x.date && x.startTime);
+    const out = [];
+    const w = wakeAt(s);
+    if (Number.isFinite(w)) {
+      const prev = mine.map(x => ({ x, e: endAt(x) })).filter(o => Number.isFinite(o.e) && o.e <= w && w - o.e < 24 * 60 * 60000).sort((a, b) => b.e - a.e)[0];
+      if (prev) { const g = Math.round((w - prev.e) / 60000); if (g < SLEEP_SHORT_MIN) out.push(`😴 잠잘 시간이 짧아요 · 앞 일정 '${prev.x.title}' ${day(prev.e)} ${clock(prev.e)} 끝 → 기상 ${day(w)} ${clock(w)} (${fmt(g)})`); }
+    }
+    const e = endAt(s);
+    if (Number.isFinite(e)) {
+      const next = mine.map(x => ({ x, w: wakeAt(x) })).filter(o => Number.isFinite(o.w) && o.w >= e && o.w - e < 24 * 60 * 60000).sort((a, b) => a.w - b.w)[0];
+      if (next) { const g = Math.round((next.w - e) / 60000); if (g < SLEEP_SHORT_MIN) out.push(`😴 잠잘 시간이 짧아요 · 이 일정 ${day(e)} ${clock(e)} 끝 → 다음 일정 '${next.x.title}' 기상 ${day(next.w)} ${clock(next.w)} (${fmt(g)})`); }
+    }
+    return out.join('\n');
+  } catch (err) { return ''; }
+}
+window.sleepGapNote = sleepGapNote;
 window.isDepartureSchedule = isDepartureSchedule;
 window.isDomesticFlight = isDomesticFlight;
 window.arriveDescFor = arriveDescFor;
