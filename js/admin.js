@@ -726,7 +726,10 @@ window.Admin = {
     if (!place) return [];
     const d = new Date(), today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const nm = String(place.name || '').trim(), ad = String(place.address || '').trim();
-    const same = (n, a) => (nm && String(n || '').trim() === nm) || (ad && String(a || '').trim() === ad);
+    // 12/27 정밀 점검: 매니저 앱에서 등록하면 출발지가 '압구정 숙소 (서울 강남구 압구정로 201)' 한 덩어리로 저장돼
+    //   이름·주소 어느 쪽과도 같지 않아 '앞으로 일정 N건'에서 빠지고 옛 주소로 남던 것 → 괄호 앞뒤도 같이 봄
+    const parts = (v) => { const t = String(v || '').trim(), mm = t.match(/^(.*?)\s*\(([^()]*)\)\s*$/); return mm ? [t, mm[1].trim(), mm[2].trim()] : [t]; };
+    const same = (n, a) => { const c = [...parts(n), ...parts(a)].filter(Boolean); return (!!nm && c.includes(nm)) || (!!ad && c.includes(ad)); };
     return (window.hqStore?.getSchedules?.() || []).filter(s => s && s.date >= today && !['취소', 'cancelled', '완료', 'completed'].includes(s.status)
       && !(Array.isArray(s.timeline) && s.timeline.some(t => t && (t.done || t.moving)))
       && (place.type === 'shop'
