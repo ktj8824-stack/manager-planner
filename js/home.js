@@ -919,6 +919,9 @@ const Home = {
           } catch (e) { }
         }
         const nowWrapNoDrive = tt.includes('철수') && (/같은 장소|숙소 도착|탑승 완료|다음 일정으로/.test(tt) || (typeof samePlace === 'function' && samePlace(`${nowEv.departureAddress || ''} ${nowEv.departurePlace || ''}`, `${nowEv.locationAddress || ''} ${nowEv.location || ''}`)));
+        // 12/28 실무 일정 점검: 끝 단계가 '같은 장소에서 다음 일정 대기'·'다음 일정으로 이동 준비'면 운전할 곳이 없는데
+        //  카드 주소·티맵·카카오가 첫 출발지(숙소)로 나와 숙소 길안내가 켜지던 것 → 주소·길안내 없음 (다음 이동은 다음 카드에서)
+        if (nowWrapNoDrive) dest = '';
         const isDrive = !nowWrapNoDrive && nowEv.stepCategory !== 'rest' && !/^\[(대기|식사|기상)/.test(tt) && (tt.includes('출발') || tt.includes('이동') || tt.includes('픽업') || tt.includes('철수') || nowEv.moving === true);
         const canAct = nowEv.isHQ && nowEv.hqScheduleId;
         // 12/05 (12/04 점검 R25): 이동 카드에 탈 차와 번호판 — 본사가 차를 바꿔도 주차장에서 바로 찾게
