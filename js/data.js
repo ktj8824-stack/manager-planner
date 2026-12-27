@@ -842,12 +842,17 @@ const State = {
         const tl = Array.isArray(hs.timeline) ? hs.timeline : [];
         if (!tl.length) return;
         const offs = State.stepDayOffsets(tl, hs.startTime);
+        // 12/27 정밀 점검: 기상·출발이 자정 넘어(01:23 기상 · 02:23 출발 등)인 새벽 일정도 오늘 밤 할 일로
+        //   (오늘 일정이 없는 날 22:30~23:59엔 '이 날은 일정이 없어요'만, 기상 카드는 자정이 지나야 보이던 것)
+        //   메인 전 단계 중 03시 전 것만 — 그 뒤 단계는 3시간 전 카드 규칙상 자정 뒤(그날 화면)에 보임
+        const mainIdx = tl.findIndex(st => /^\[메인/.test(String((st && st.label) || '')));
+        const early = (i) => offs[i] === 0 && (mainIdx < 0 || i < mainIdx) && /^(0[0-2]):\d{2}/.test(String((tl[i] && tl[i].time) || ''));
         tl.forEach((step, stepIdx) => {
-          if (offs[stepIdx] !== -1) return;
+          if (offs[stepIdx] !== -1 && !early(stepIdx)) return;
           const lb = String(step.label || '');
           events.push({
             id: `hq_${hs.id}_step_${stepIdx}`, hqScheduleId: hs.id, timelineIdx: stepIdx, isHQ: true, isAuto: true,
-            type: /출발|픽업|이동/.test(lb) ? 'travel' : 'prep', title: lb, time: step.time, dayOffset: 0, forNextDay: true,
+            type: /출발|픽업|이동/.test(lb) ? 'travel' : 'prep', title: lb, time: step.time, dayOffset: offs[stepIdx] === -1 ? 0 : 1, forNextDay: true,
             durMin: 30, icon: /출발|픽업/.test(lb) ? '🚗' : '💄', desc: step.desc || '', done: step.done || false, doneAt: step.doneAt || null,
             moving: step.moving || false, artistName: hs.artistName, managerName: hs.managerName, vehicleName: hs.vehicleName,
             location: hs.location, ...State._placeFields(hs), outfit: hs.outfit, status: hs.status,

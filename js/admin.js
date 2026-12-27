@@ -4388,7 +4388,23 @@ document.addEventListener('DOMContentLoaded', () => {
           const did = last.moving && !last.done ? `매니저가 이미 ${what} 중이에요` : `매니저가 이미 ${what}를 마쳤어요${last.doneAt ? '(' + last.doneAt + ')' : ''}`;
           const dep = firstDep(ptl), delta = toMin(schData.startTime) - toMin(prevSch.startTime);
           const depTxt = dep && Number.isFinite(delta) && delta ? ` 출발 ${String(dep.time).slice(0, 5)}→${hm(toMin(dep.time) + delta)}로 ${delta < 0 ? '당겨집니다' : '늦춰집니다'}.` : '';
-          if (!(await Ask.confirm(`${did}.${depTxt} 매니저에게 전화도 해 주세요`, { okLabel: '저장' }))) return;
+          // 12/27 정밀 점검: 현장으로 이동 중이면 바뀐 시작 시각 기준 '도착 예상 14:42 · 12분 늦음' (매니저 앱 이동 카드와 같은 계산)
+          let etaTxt = '';
+          try {
+            const nx = ptl[ptl.indexOf(last) + 1], at = Date.parse(last.movingAtIso || '');
+            if (last.moving && !last.done && at && nx && /^\[메인/.test(String(nx.label || ''))) {
+              const dsc = String(last.desc || ''), mv = /이동 약 (\d+)분/.exec(dsc), rs = /휴게소 (\d+)분/.exec(dsc);
+              const buf = +((/(\d+)분 전\(\d{1,2}:\d{2}\)/.exec(String(nx.desc || '')) || [])[1] ?? 10);
+              if (mv && Number.isFinite(toMin(schData.startTime))) {
+                const e = new Date(Math.max(Date.now(), at + (+mv[1] + (rs ? +rs[1] : 0)) * 60000));
+                const est = e.getHours() * 60 + e.getMinutes(), tgt = toMin(schData.startTime) - buf;
+                const lateBy = ((est - tgt) % 1440 + 2160) % 1440 - 720;
+                const lt = lateBy >= 60 ? `${Math.floor(lateBy / 60)}시간${lateBy % 60 ? ` ${lateBy % 60}분` : ''}` : `${lateBy}분`;
+                etaTxt = `\n도착 예상 약 ${hm(est)} · ${lateBy > 0 ? `${lt} 늦음 (새 도착 목표 ${hm(tgt)})` : `새 도착 목표 ${hm(tgt)} 안에 도착`}`;
+              }
+            }
+          } catch (e) { etaTxt = ''; }
+          if (!(await Ask.confirm(`${did}.${depTxt}${etaTxt}${etaTxt ? '\n' : ' '}매니저에게 전화도 해 주세요`, { okLabel: '저장' }))) return;
         }
       } catch (e) { console.warn('진행 중 일정 변경 확인 실패', e); }
 
@@ -4986,7 +5002,7 @@ window.HQChain = {
         if (addr) addr.value = p.locationAddress || p.location;
       } else if (longGap && dep.dataset.auto === '1' && dep.value === p.location) clearAuto();
       if (dep.value === p.location) show(`↪ 앞 일정 '${esc(p.title)}'(${esc(String(p.endTime).slice(0, 5))} 끝) 현장에서 이어서 출발해요 · 기상 단계는 빼요`);
-      else if (longGap) show(`앞 일정 '${esc(p.title)}'(${esc(String(p.endTime).slice(0, 5))} 끝)과 ${typeof fmtMinKo === 'function' ? fmtMinKo(gap) : gap + '분'} 떨어져 있어요. 그 사이 숙소에 다녀오면 출발 장소를 따로 넣어 주세요.
+      else if (longGap) show(`앞 일정 '${esc(p.title)}'(${esc(String(p.endTime).slice(0, 5))} 끝)에서 ${typeof fmtMinKo === 'function' ? fmtMinKo(gap) : gap + '분'} 떨어져 있어요. 그 사이 숙소에 다녀오면 출발 장소를 따로 넣어 주세요.
         <button type="button" onclick="HQChain.apply()" style="margin-left:6px; min-height:30px; padding:0 10px; border:1px solid #3B45C4; border-radius:8px; background:#fff; color:#3B45C4; font-size:12.5px; font-weight:800; cursor:pointer;">↪ '${esc(p.location)}'에서 바로 출발</button>`);
       else show('');
     } else {
