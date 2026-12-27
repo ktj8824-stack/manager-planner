@@ -196,7 +196,8 @@ window.samePlace = samePlace;
 function wrapStepFor(schedule, all) {
   const t = `${schedule.title || ''} ${schedule.location || ''}`;
   const cat = String(schedule.category || '');
-  if (/출국/.test(t)) return { label: '[현장 철수] 출국 배웅 후 복귀', desc: '수속·출국 확인 후 사옥/숙소로 복귀' };
+  // 12/27 실무 일정 점검: '출국 전 공연 회의'(사옥)까지 '출국 배웅 후 복귀'가 되던 것 → 실제 출국(공항) 일정만
+  if ((typeof isDepartureSchedule === 'function' && isDepartureSchedule(schedule)) || (/출국/.test(t) && !/출국\s*(전|준비|앞)/.test(t) && /공항|터미널|airport/i.test(t))) return { label: '[현장 철수] 출국 배웅 후 복귀', desc: '수속·출국 확인 후 사옥/숙소로 복귀' };
   if (/입국|귀국|마중/.test(t)) return { label: '[현장 철수] 아티스트 픽업 후 이동', desc: '입국장에서 만나 숙소로 이동' };
   if (/국내선|탑승/.test(t)) return { label: '[현장 철수] 탑승 완료', desc: '도착 공항에서 다음 일정으로 이동' };
   // 같은 아티스트가 그날 뒤에 일정이 더 있으면 '복귀'가 아니라 다음 일정 준비 (12-10: 리허설 → 공연, 공연 → 호텔)
@@ -213,6 +214,10 @@ function wrapStepFor(schedule, all) {
   }
   if (/체크인|귀경|숙소 도착/.test(t)) return { label: '[현장 철수] 숙소 도착 · 휴식', desc: '다음 일정 전까지 휴식' };
   if ((cat === 'meeting' && !/팬미팅/.test(t)) || /회의|(^|[^팬])미팅|송년회/.test(t)) return { label: '[현장 철수] 일정 종료', desc: '종료 후 다음 일정 또는 복귀' };
+  // 12/27 실무 일정 점검: 연습·녹음·팬사인회·라디오에 '협찬 의상 수거'가 붙던 것 → 종류에 맞게
+  if (cat === 'recording' || /연습|레슨|녹음|런스루|합주/.test(t)) return { label: '[현장 철수] 일정 종료 및 복귀 이동', desc: '연습복·개인 짐 챙겨 숙소/사옥 복귀' };
+  if (cat === 'fansign' || /팬사인|팬싸|팬미팅/.test(t)) return { label: '[현장 철수] 일정 종료 및 복귀 이동', desc: '팬 선물·편지 수거, 준비물 점검 후 숙소/사옥 복귀' };
+  if (/라디오|인터뷰/.test(t)) return { label: '[현장 철수] 일정 종료 및 복귀 이동', desc: '준비물 점검 후 숙소/사옥 복귀' };
   return { label: '[현장 철수] 일정 종료 및 복귀 이동', desc: '협찬 의상 수거, 준비물 점검 후 숙소/사옥 복귀' };
 }
 window.wrapStepFor = wrapStepFor;
@@ -1833,6 +1838,32 @@ class HQDataStore {
     return changed;
   }
 
+  // 12/27 실무 일정 점검: 같은 날 같은 아티스트 일정을 차례로 넣으면 앞 일정 끝 단계가 '숙소/사옥 복귀'로 남던 것
+  //  (드라이 리허설 → 카메라 리허설 사이에 숙소 길안내·[출발][도착]이 뜸) → 저장·취소·삭제 때 같은 날 다른 일정의 끝 단계 문구를 다시 맞춤
+  //  동선(시각)은 다시 계산하지 않고 끝 단계 이름·설명만. 이미 누른 단계는 그대로. 서버에는 본사·개인·본인 담당 일정만 보냄
+  _refreshNeighborWraps(key, ref, before) {
+    try {
+      if (typeof wrapStepFor !== 'function') return;
+      const all = this._readSchedules(key);
+      const sc = window.SupabaseClient, role = sc?.currentProfile?.role, me = sc?.currentUser?.id;
+      const days = [ref, before].filter(x => x && x.date && x.artistId && !['ALL', 'all'].includes(x.artistId)).map(x => x.date + '|' + x.artistId);
+      if (!days.length) return;
+      let changed = false;
+      for (const o of all) {
+        if (!o || o.id === ref?.id || !days.includes(o.date + '|' + o.artistId)) continue;
+        if (['취소', 'cancelled'].includes(o.status) || !Array.isArray(o.timeline) || !o.timeline.length) continue;
+        const i = o.timeline.length - 1, last = o.timeline[i];
+        if (!last || !/^\[현장 철수\]/.test(String(last.label || '')) || last.done || last.moving) continue;
+        const w = wrapStepFor(o, all);
+        if (w.label === last.label && w.desc === last.desc) continue;
+        o.timeline = o.timeline.slice(); o.timeline[i] = { ...last, label: w.label, desc: w.desc };
+        changed = true;
+        if (!role || ['ceo', 'hq_admin', 'indie_manager'].includes(role) || (me && o.managerId === me)) this._queueSchedule(key, o, false);
+      }
+      if (changed) this._writeSchedules(key, all);
+    } catch (e) { /* 문구 맞추기는 실패해도 저장은 그대로 */ }
+  }
+
   _queueSchedule(key, schedule, deleted = false, fields = []) {
     const state = this._readScheduleOutbox(key);
     const old = state[schedule.id] || {};
@@ -2089,8 +2120,10 @@ class HQDataStore {
       const saved = { ...(idx >= 0 ? schedules[idx] : {}), ...input, id: input.id };
       const own = this._assertScheduleManagerEdit(idx >= 0 ? schedules[idx] : null, saved, key);
       this._queueSchedule(key, saved, false, own);
+      const prevRow = idx >= 0 ? { date: schedules[idx].date, artistId: schedules[idx].artistId, id: schedules[idx].id } : null;
       if (idx >= 0) schedules[idx] = saved; else schedules.push(saved);
       this._writeSchedules(key, schedules);
+      this._refreshNeighborWraps(key, saved, prevRow);
       await this.flushPendingSchedules();
       const result = this._readSchedules(key).find(s => s.id === input.id);
       Object.assign(schedule, result || saved);
@@ -2106,9 +2139,11 @@ class HQDataStore {
       const sch = schedules.find(s => s.id === id);
       if (!sch) return null;
       const own = this._assertScheduleManagerEdit(sch, { ...sch, ...patch, id }, key);
+      const was = { date: sch.date, artistId: sch.artistId, id };
       Object.assign(sch, patch, { id });
       this._queueSchedule(key, sch, false, own);
       this._writeSchedules(key, schedules);
+      if (['status', 'date', 'startTime', 'artistId', 'location', 'locationAddress'].some(f => f in patch)) { this._refreshNeighborWraps(key, sch, was); }
       this.notifyChange('SCHEDULE_UPDATE');
       await this.flushPendingSchedules();
       return this._readSchedules(key).find(s => s.id === id) || sch;
@@ -2124,6 +2159,7 @@ class HQDataStore {
       // Pure demo/local rows without any remote association need no upload or delete.
       if (this._scheduleRemoteId(sch) || this._readScheduleOutbox(key)[id]) this._queueSchedule(key, sch, true);
       this._writeSchedules(key, schedules.filter(s => s.id !== id));
+      this._refreshNeighborWraps(key, sch);
       this.notifyChange('SCHEDULE_DELETE');
       await this.flushPendingSchedules();
       return true;
