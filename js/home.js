@@ -884,6 +884,16 @@ const Home = {
         const nx = pending.slice(pending.indexOf(nowEv) + 1).find(isMv);
         if (nx && evAt(nx) - Date.now() <= 30 * 60000) { prepShown = nowEv; prepShown._stale = true; nowEv = nx; }
       }
+      // 12/28 실사용 점검: 같은 건물에서 이어지는 다음 일정(드라이 → 카메라 리허설 → 사전녹화)은 출발 단계가 없어
+      //   앞 메인 [완료]를 안 누르면 다음 메인이 시작할 때까지 '10:30 끝 · 55분 지남' 카드가 남던 것
+      //   (11:25 대기실 복도의 매니저에게 11:30 사전녹화가 아니라 끝난 카메라 리허설이 '지금 할 일'로 보임)
+      //   → 앞 메인이 끝났고(끝 단계 시각 지남) 다른 일정의 메인이 30분 안이면 그 메인을 카드로, 앞 메인은 '완료 안 함' 한 줄로 접음
+      if (nowEv && !prepShown && !nowEv.moving && !nowEv.forNextDay && nowEv.hqScheduleId && /^\[메인/.test(plain(nowEv))) {
+        const nx = pending[pending.indexOf(nowEv) + 1];
+        const endStep = seqAll[seqAll.indexOf(nowEv) + 1];   // 메인 바로 뒤 칸(같은 장소 대기·철수) = 메인이 끝난 시각
+        if (nx && !nx.forNextDay && nx.hqScheduleId && nx.hqScheduleId !== nowEv.hqScheduleId && /^\[메인/.test(plain(nx))
+          && endStep && evAt(endStep) <= Date.now() && evAt(nx) - Date.now() <= 30 * 60000) { prepShown = nowEv; prepShown._stale = true; nowEv = nx; }
+      }
       // 12/25 대표 결정: 내일 새벽 일정의 '오늘 밤 기상' 카드는 그 시각 3시간 전부터 (18시에 끝났는데 23:54 기상이 바로 '지금 할 일'로 뜨던 것)
       //   그 전에는 '오늘 일정이 모두 끝났어요' + 내일 첫 출발 줄('오늘 밤 기상 23:54')
       if (nowEv && nowEv.forNextDay && !nowEv.moving && selDay === 'today' && evAt(nowEv) - Date.now() > 3 * 3600000) nowEv = null;
