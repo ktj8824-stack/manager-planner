@@ -1001,7 +1001,7 @@ const Home = {
         // 11/25: 내일 새벽 일정의 오늘 밤 단계는 '오늘 밤'으로 (예전 '내일 일정 · 23:35'는 내일 밤으로 읽혔음)
         //        제목 아래에 '내일 00:30 <일정> · 출발까지 N분' 한 줄
         const nightHr = parseInt(String(nowEv.time || ''), 10);
-        const dayTag = nowEv.forNextDay ? (nightHr >= 18 ? '오늘 밤 · ' : '오늘 · ') : nowEv.dayOffset === -1 ? '전날 ' : nowEv.dayOffset === 1 ? '다음날 ' : '';
+        const dayTag = nowEv.forNextDay ? (nightHr >= 18 || nowEv.dayOffset === 1 ? '오늘 밤 · ' : '오늘 · ') : nowEv.dayOffset === -1 ? '전날 ' : nowEv.dayOffset === 1 ? '다음날 ' : '';
         let nextDayLine = '';
         if (nowEv.forNextDay) {
           try {
@@ -1596,6 +1596,11 @@ const Home = {
       d.setDate(d.getDate() + (offs[stepIdx] || 0));
       const ymd = (x) => `${x.getFullYear()}-${String(x.getMonth() + 1).padStart(2, '0')}-${String(x.getDate()).padStart(2, '0')}`;
       const a = ymd(d), t = ymd(new Date());
+      // 12/27 정밀 점검: 내일 새벽 단계라도 3시간 안이면 오늘처럼 누를 수 있게 (23:50에 00:10 출발 [출발]이 '아직 그날이 아니에요'로 막히던 것)
+      if (a > t) {
+        const mm = /^(\d{1,2}):(\d{2})/.exec(String(((sch.timeline || [])[stepIdx] || {}).time || ''));
+        if (mm) { const at = new Date(d); at.setHours(+mm[1], +mm[2], 0, 0); if (at.getTime() - Date.now() <= 3 * 3600000) return 'today'; }
+      }
       return a < t ? 'past' : a > t ? 'future' : 'today';
     } catch (e) { return 'today'; }
   },
@@ -1884,7 +1889,7 @@ const Home = {
               <div><label style="${L}">종료 <span style="color:#ef4444;">*</span></label>
                 <input type="time" id="m-sch-end" value="${esc(v.end)}" required oninput="this.dataset.touched='1'"${edit ? ` data-dur="${esc(String(Home._durMin(v.start, v.end)))}"` : ''} style="${I} padding:10px 8px; font-weight:700;" /></div>
             </div>
-            <div style="font-size:12px; color:#5B616E; margin-top:6px;">현장 도착은 시작 ${Number(localStorage.getItem('bp_buffer_wait') ?? 10)}분 전 기준으로 출발·기상 시각을 계산해요. (해외 투어/출국은 비행기 2시간 30분 전 공항 도착)</div>
+            <div style="font-size:12px; color:#5B616E; margin-top:6px;">현장 도착은 시작 ${Number(localStorage.getItem('bp_buffer_wait') ?? 10)}분 전 기준으로 출발·기상 시각을 계산해요. (비행기 탑승은 국제선 2시간 30분 · 국내선 50분 전 공항 도착)</div>
           </div>
 
           <div style="${BOX}">
@@ -2053,7 +2058,7 @@ const Home = {
       if (keep || (!longGap && (dep.dataset.auto === '1' || !dep.value.trim() || dep.value === def))) { dep.value = p.location; dep.dataset.auto = '1'; }
       else if (longGap && dep.dataset.auto === '1' && dep.value === p.location) { dep.value = def; dep.dataset.auto = ''; }
       if (dep.value === p.location) show(`↪ 앞 일정 '${esc(p.title)}'(${esc(p.endTime)} 끝) 현장에서 이어서 출발해요 · 기상 단계는 빼요`);
-      else if (longGap) show(`앞 일정 '${esc(p.title)}'(${esc(p.endTime)} 끝)과 ${typeof fmtMinKo === 'function' ? fmtMinKo(gap) : gap + '분'} 떨어져 있어요. 그 사이 숙소에 다녀오면 출발지를 그대로 두세요.
+      else if (longGap) show(`앞 일정 '${esc(p.title)}'(${esc(p.endTime)} 끝)에서 ${typeof fmtMinKo === 'function' ? fmtMinKo(gap) : gap + '분'} 떨어져 있어요. 그 사이 숙소에 다녀오면 출발지를 그대로 두세요.
         <button type="button" onclick="Home._chainApply()" style="display:block; margin-top:6px; min-height:36px; padding:0 12px; border:1px solid #3B45C4; border-radius:8px; background:#fff; color:#3B45C4; font-size:13px; font-weight:800;">↪ '${esc(p.location)}'에서 바로 출발</button>`);
       else show('');
     } else {
@@ -2396,7 +2401,14 @@ const Home = {
       if (ownBefore && !queued) this._tellHqOwnEdit(ownBefore, schData);   // 매니저가 직접 고친 것은 본사에 알림 (기다리지 않음)
       const indieAcc = typeof Plan !== 'undefined' && Plan.isIndie();
       const okTxt = queued ? `기기에 저장했어요 · 인터넷이 연결되면 ${indieAcc ? '서버에 올려요' : '본사에 보내요'}` : editId ? '✅ 일정을 수정했어요' : '✅ 일정이 등록됐어요';
-      if (diff || gone) Ask.alert([okTxt, gone, diff].filter(Boolean).join('\n'), { okLabel: '확인' });
+      // 12/27 정밀 점검: 끊긴 채 저장하면 주소를 못 찾아 이동 시간을 거리로 대충 계산함 → 한 줄 알림 (기상이 1시간쯤 이르게 잡혀도 모름)
+      let rough = '';
+      try {
+        const tlR = ((window.hqStore?.getSchedules?.() || []).find(x => x && x.id === schData.id) || schData).timeline || [];
+        if (navigator.onLine === false && tlR.some(st => /이동 약 \d+분[^]*추정/.test(String(st && st.desc || ''))))
+          rough = '인터넷이 끊겨 이동 시간은 대충 계산했어요. 연결되면 이 일정을 열어 [수정 → 저장]을 한 번 눌러 주세요.';
+      } catch (e) { rough = ''; }
+      if (diff || gone || rough) Ask.alert([okTxt, rough, gone, diff].filter(Boolean).join('\n'), { okLabel: '확인' });
       else U.toast(okTxt);
       if (window.Ads) Ads.moment(editId ? 'schedule-edit' : 'schedule');
       const parts = dateVal.split('-').map(Number);
