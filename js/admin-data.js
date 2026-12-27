@@ -2114,6 +2114,15 @@ class HQDataStore {
     return this._withScheduleMutation(key, input.id, async () => {
       input.timeline = await this.buildTimelineCapped(input);
       const schedules = this._readSchedules(key);
+      // 12/28 실무 일정 점검: 본사 수정 창 옆 미리보기 동선(아티스트·일정 id 없이 계산)을 그대로 쓰면 끝 단계가 그날 다음 일정을 못 봐서
+      //  창을 열고 그대로 저장만 해도 '같은 장소에서 다음 일정 대기'가 '일정 종료 및 복귀 이동'으로 바뀌던 것 → 저장 때 끝 단계 문구만 다시 맞춤
+      try {
+        const tl = input.timeline, li = Array.isArray(tl) ? tl.length - 1 : -1;
+        if (li >= 0 && typeof wrapStepFor === 'function' && /^\[현장 철수\]/.test(String(tl[li].label || ''))) {
+          const w = wrapStepFor(input, schedules);
+          tl[li] = { ...tl[li], label: w.label, desc: w.desc };
+        }
+      } catch (e) { /* 문구 맞추기는 실패해도 저장은 그대로 */ }
       const idx = schedules.findIndex(s => s.id === input.id);
       // 본사가 시각만 고쳐 다시 저장해도 매니저가 이미 누른 단계(완료·이동 중)는 지우지 않음 (11-23 점검 R15)
       if (idx >= 0) input.timeline = this.carryTimelineProgress(schedules[idx], input);

@@ -77,6 +77,8 @@
     if (end.includes('T')) end = end.split('T')[1];
     start = start.slice(0, 5); end = end.slice(0, 5);
     return {
+      // 12/28: 끝 단계·기상 단계가 그날 같은 아티스트의 앞뒤 일정을 보고 정해지므로 아티스트·분류·일정 id 도 같이 (전엔 빠져서 미리보기 끝 단계가 '복귀')
+      id: val('form-sch-id') || undefined, artistId: val('form-artist') || undefined, category: val('form-category') || undefined,
       title: val('form-title') || '일정', date, startTime: start, endTime: end || undefined,
       location: val('form-location'), locationAddress: val('form-location-address'),
       lat: val('form-location-lat') ? Number(val('form-location-lat')) : undefined, lng: val('form-location-lng') ? Number(val('form-location-lng')) : undefined,
