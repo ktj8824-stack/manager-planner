@@ -884,6 +884,14 @@ const Home = {
         const nx = pending.slice(pending.indexOf(nowEv) + 1).find(isMv);
         if (nx && evAt(nx) - Date.now() <= 30 * 60000) { prepShown = nowEv; prepShown._stale = true; nowEv = nx; }
       }
+      // 12/29 정밀 점검: 오늘 마지막 단계(복귀 등)를 안 누른 채 1시간 넘게 지났고, 남은 것이 내일 새벽 일정의 '오늘 밤' 단계뿐이며
+      //   그 시각이 3시간 안이면 오늘 밤 카드로 (21:00 복귀 카드가 '2시간 40분 지남'으로 자정까지 남아 02:35 기상·출발까지 남은 시간이 안 보이던 것)
+      //   안 누른 단계는 카드 아래 한 줄('… 21:00 끝 · 완료 안 함' + 완료)로 접음
+      if (nowEv && !prepShown && !nowEv.moving && !nowEv.forNextDay && selDay === 'today' && Date.now() - evAt(nowEv) >= 60 * 60000) {
+        const rest = pending.slice(pending.indexOf(nowEv) + 1);
+        const nx = rest[0];
+        if (nx && rest.every(e => e.forNextDay) && evAt(nx) - Date.now() <= 3 * 3600000) { prepShown = nowEv; prepShown._stale = true; nowEv = nx; }
+      }
       // 12/25 대표 결정: 내일 새벽 일정의 '오늘 밤 기상' 카드는 그 시각 3시간 전부터 (18시에 끝났는데 23:54 기상이 바로 '지금 할 일'로 뜨던 것)
       //   그 전에는 '오늘 일정이 모두 끝났어요' + 내일 첫 출발 줄('오늘 밤 기상 23:54')
       if (nowEv && nowEv.forNextDay && !nowEv.moving && selDay === 'today' && evAt(nowEv) - Date.now() > 3 * 3600000) nowEv = null;

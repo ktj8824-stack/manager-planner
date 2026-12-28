@@ -4478,8 +4478,11 @@ document.addEventListener('DOMContentLoaded', () => {
       } else if (chainF.action === 'manual') window.HQChainCancel.openManual(chainF.deps);
       // 11/27 점검: 앞 일정이 끝나는 시각을 바꾸면(예: 녹화 1시간 연장), 이 현장에서 이어서 출발하는 일정의 동선도 다시 계산
       //  (예전에는 다음 일정이 예전 끝 시각 기준 출발 그대로 남아, 녹화 중인데 '15:43 출발'로 보였음)
+      // 12/29 정밀 점검: 앞 일정 장소를 바꿔도(회의실 → 여의도 KBS) 이어서 출발하는 일정의 출발지가 옛 장소 그대로 남아
+      //   이동 없이 '같은 건물'로 계산되던 것 → 장소가 바뀌어도 다시 계산 (출발지는 refollow 에서 새 장소로)
+      const placeChanged = prevSch && (String(prevSch.location || '') !== String(schData.location || '') || String(prevSch.locationAddress || '') !== String(schData.locationAddress || ''));
       if (prevSch && chainF.action === 'none' && !['취소', 'cancelled'].includes(schData.status)
-        && prevSch.date === schData.date && String(prevSch.endTime || '') !== String(schData.endTime || '')) {
+        && prevSch.date === schData.date && (String(prevSch.endTime || '') !== String(schData.endTime || '') || placeChanged)) {
         try {
           const m = await window.HQChainCancel.refollow(schData, prevSch.endTime);
           if (m) { setTimeout(() => alert(m), 1800); await renderCurrentView(); }
@@ -5114,6 +5117,14 @@ window.HQChainCancel = {
       const before = JSON.parse(JSON.stringify(d));
       const next = JSON.parse(JSON.stringify(d));
       delete next.chainLateMin;
+      // 12/29: '이어서 출발'은 앞 일정 현장에서 나가는 것 → 앞 일정 장소가 바뀌었으면 출발지도 새 장소로
+      const curPlace = String((cur && cur.location) || '').trim();
+      let moved = '';
+      if (curPlace && next.departure && typeof next.departure === 'object'
+        && (String(next.departure.place || '') !== curPlace || String(next.departure.address || '') !== String(cur.locationAddress || curPlace))) {
+        moved = `${next.departure.place || '-'}→${curPlace}`;
+        next.departure = { ...next.departure, place: curPlace, address: cur.locationAddress || curPlace };
+      }
       try { window.hqStore._previewTL = null; } catch (e) { }
       try { await window.hqStore.saveSchedule(next); } catch (e) { if (!(e && e.localSaved)) { console.warn('이어지는 일정 다시 계산 실패', e); continue; } }
       const saved = (window.hqStore.getSchedules() || []).find(x => x.id === d.id) || next;
@@ -5121,10 +5132,11 @@ window.HQChainCancel = {
       const ot = o ? String(o.time || '').slice(0, 5) : '', nt = n ? String(n.time || '').slice(0, 5) : '';
       const late = /(\d+)분 늦음/.exec(String((n && n.desc) || ''));
       if (late) anyLate = true;
-      if (ot === nt && !late) continue;
-      try { await window.hqStore.addStatusLog(d.id, { label: `[일정 수정] 앞 일정 '${cur.title || ''}' 끝 ${prevEnd ? String(prevEnd).slice(0, 5) + '→' : ''}${String(cur.endTime || '').slice(0, 5)} · 출발 ${ot || '-'} → ${nt || '-'}`, managerName: who }); } catch (e) { }
+      if (ot === nt && !late && !moved) continue;
+      const endPart = String(prevEnd || '').slice(0, 5) !== String(cur.endTime || '').slice(0, 5) ? ` 끝 ${prevEnd ? String(prevEnd).slice(0, 5) + '→' : ''}${String(cur.endTime || '').slice(0, 5)}` : '';
+      try { await window.hqStore.addStatusLog(d.id, { label: `[일정 수정] 앞 일정 '${cur.title || ''}'${endPart}${moved ? ` 장소 ${moved}` : ''} · 출발 ${ot || '-'} → ${nt || '-'}`, managerName: who }); } catch (e) { }
       try { if (window.ScheduleNotify) window.ScheduleNotify.afterSave(before, saved).catch(() => { }); } catch (e) { }
-      lines.push(`· ${String(d.startTime || '').slice(0, 5)} ${d.title || ''}: 출발 ${ot || '-'} → ${nt || '-'}${late ? ` (약 ${late[1]}분 늦게 도착)` : ''}`);
+      lines.push(`· ${String(d.startTime || '').slice(0, 5)} ${d.title || ''}: ${moved ? `출발지 ${moved} · ` : ''}출발 ${ot || '-'} → ${nt || '-'}${late ? ` (약 ${late[1]}분 늦게 도착)` : ''}`);
     }
     if (!lines.length) return '';
     return `${anyLate ? '⚠️' : '↪'} 이어서 출발하는 일정 ${lines.length}개의 동선을 다시 계산했어요.\n${lines.join('\n')}${anyLate ? '\n담당 매니저와 다음 현장에 늦는다고 알려 주세요.' : ''}`;
