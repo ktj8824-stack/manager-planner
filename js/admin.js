@@ -2993,6 +2993,17 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   // ── 일정 상세 모달 열기 ──
+  // 12/30 정밀 점검: 상세 '헤메 샵'은 저장된 글자('샵이름 (09:25)' · '샵이름 ()') 대신 지금 동선의 [헤어·메이크업] 시각으로
+  //   (아침 교통 재계산으로 샵 도착이 09:51로 바뀌어도 상세엔 예전 09:25가 남던 것 · 시각 없는 '()' 글자)
+  function shopLine(sch) {
+    if (!sch || sch.shop?.needed === false) return '미경유';
+    const name = String(sch.shop?.name || sch.shopLocation || '').replace(/\s*\((\d{1,2}:\d{2})?\)\s*$/, '').trim();
+    if (!name) return '미경유';
+    const st = (sch.timeline || []).find(t => /^\[헤어·메이크업\]/.test(String(t && t.label || '')));
+    return st && /^\d{1,2}:\d{2}$/.test(String(st.time || '')) ? name + ' · ' + st.time + ' 도착' : name;
+  }
+  Admin._shopLine = shopLine;
+
   async function openScheduleDetailModal(schId) {
     const schedules = await window.hqStore.getSchedules();
     const sch = schedules.find(s => s.id === schId);
@@ -3069,7 +3080,7 @@ document.addEventListener('DOMContentLoaded', () => {
         </div>
         <div style="background:#e2e8f0; padding:10px 12px; border-radius:8px; border:1px solid #cbd5e1; display:flex; align-items:center; gap:8px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="#ec4899" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m14 4 6 6-9 9H5v-6l9-9z"></path><path d="M18 8l-2-2"></path></svg>
-          <span style="color:#475569; font-weight:600;">헤메 샵:</span> <strong style="color:#14161A;">${esc(sch.shopLocation || (sch.shop?.name) || '미경유')}</strong>
+          <span style="color:#475569; font-weight:600;">헤메 샵:</span> <strong style="color:#14161A;">${esc(shopLine(sch))}</strong>
         </div>
         ${sch.departure?.place || sch.departurePlace ? `
           <div style="background:#e2e8f0; padding:10px 12px; border-radius:8px; border:1px solid #cbd5e1; display:flex; align-items:center; gap:8px; box-shadow:0 1px 2px rgba(0,0,0,0.03);">
