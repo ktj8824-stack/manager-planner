@@ -1806,7 +1806,12 @@ class HQDataStore {
       manager_id: /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(schedule.managerId || '') ? schedule.managerId : null, vehicle_id: schedule.vehicleId || null,
       date: schedule.date, start_time: schedule.startTime, end_time: schedule.endTime,
       location: schedule.location || '',
-      shop_location: schedule.shop?.needed === false ? null : (schedule.shop?.name ? schedule.shop.name + ' (' + (schedule.shop.time || '') + ')' : schedule.shopLocation || null),
+      // 12/30 정밀 점검: 샵 시각이 없으면 '샵이름 ()'으로 저장되던 것 → 동선의 [헤어·메이크업] 시각을 쓰고, 없으면 이름만
+      shop_location: schedule.shop?.needed === false ? null : (schedule.shop?.name ? (() => {
+        const st = (schedule.timeline || []).find(t => /^\[헤어·메이크업\]/.test(String(t && t.label || '')));
+        const tm = schedule.shop.time || (st && /^\d{1,2}:\d{2}$/.test(String(st.time || '')) ? st.time : '');
+        return schedule.shop.name + (tm ? ' (' + tm + ')' : '');
+      })() : schedule.shopLocation || null),
       status: this._scheduleDbStatus(schedule.status), is_secret: !!schedule.isSecret,
       secret_level: schedule.secretLevel || (schedule.isSecret ? 'confidential' : 'public'),
       notes: schedule.notes || '', timeline_items: schedule.timeline || [], status_logs: schedule.statusLogs || [],
