@@ -1353,8 +1353,10 @@ const Home = {
       const sm = /시작\s*(\d{1,2}:\d{2})\s*→\s*(\d{1,2}:\d{2})/.exec(detail);
       if (sm && !/출발\s*\d/.test(detail)) {
         // 기록에 출발이 없으면 지금 동선의 첫 출발(픽업·현장 이동)에서 바뀐 만큼 거꾸로 계산
+        // 1/1 실사용 점검: 이미 누른 출발(이동 중·완료)은 빼고 아직 안 누른 출발만 — 본사 기록(firstDep)과 같은 기준
+        //  (05:15에 이미 출발했는데 본사가 비행기 지연으로 1시간 30분 늦추면 '출발 04:31→06:01'처럼 없던 시각이 나오던 것)
         const tl = Array.isArray(s.timeline) ? s.timeline : [];
-        const dep = tl.find(x => x && x.time && /^\[(픽업|현장 이동)/.test(String(x.label || '')));
+        const dep = tl.find(x => x && x.time && !x.done && !x.moving && /^\[(픽업|현장 이동)/.test(String(x.label || '')));
         const delta = toMin(sm[2]) - toMin(sm[1]);
         if (dep && Number.isFinite(delta) && delta) detail += ` · 출발 ${hm(toMin(dep.time) - delta)}→${String(dep.time).slice(0, 5)}`;
       }
