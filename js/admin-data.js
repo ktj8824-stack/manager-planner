@@ -2407,6 +2407,7 @@ class HQDataStore {
 
       let baseDurationMin = fallbackMin;
       let distanceKm = 15;
+      let highwayKm = 0;
 
       if (startP && startP.length > 0 && destP && destP.length > 0) {
         const startX = Number(startP[0].x);
@@ -2423,10 +2424,15 @@ class HQDataStore {
           Math.sin(dLon / 2) * Math.sin(dLon / 2);
         const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
         const crowDist = R * c;
-        distanceKm = crowDist * 1.35; // 실제 도시고속도로 주행 굴곡 계수
+        // 01-01: 장거리(서울→부산 등)는 앞 40km(도심)만 도심 굴곡·속도로, 나머지는 고속도로(굴곡 1.2·시속 95km)로.
+        //  예전엔 전 구간을 도심 속도 55km × 도심 정체 배수로 계산해 서울→부산이 891분(14시간 51분)으로 나왔음
+        const URBAN_CROW = 40;
+        const urbanKm = Math.min(crowDist, URBAN_CROW) * 1.35; // 실제 도시고속도로 주행 굴곡 계수
+        highwayKm = Math.max(0, crowDist - URBAN_CROW) * 1.2;
+        distanceKm = urbanKm + highwayKm;
 
-        // 심야 원활 기준 기본 주행시간 (시속 50~60km 환산)
-        baseDurationMin = Math.max(12, Math.ceil((distanceKm / 55) * 60));
+        // 심야 원활 기준 기본 주행시간 (시속 50~60km 환산) — 고속도로 구간은 아래에서 정체 배수 없이 더함
+        baseDurationMin = Math.max(12, Math.ceil((urbanKm / 55) * 60));
       }
 
       // 2. 요일 및 시간대별 현실적인 교통 정체 가중치 (Traffic Multiplier) 산출
@@ -2488,7 +2494,7 @@ class HQDataStore {
       }
 
       // 3. 최종 예상 시간 산출 + 현장 주차 및 진입 안전 버퍼(5분)
-      const calculatedMin = Math.round(baseDurationMin * trafficMultiplier) + 5;
+      const calculatedMin = Math.round(baseDurationMin * trafficMultiplier) + Math.ceil((highwayKm / 95) * 60) + 5;
       const finalMinutes = Math.max(15, calculatedMin);
 
       return {
