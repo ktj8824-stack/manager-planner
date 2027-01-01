@@ -82,12 +82,15 @@ async function predict(route: Route, from: string, to: string, ymd: string, arri
 }
 
 // 오늘 아침 동선 재계산 (한 일정). 바뀌었으면 { timeline, changes } 반환
-export async function retimeSchedule(route: Route, s: Row, ymd: string) {
+export async function retimeSchedule(route: Route, s: Row, ymd: string, nowMin?: number) {
   const tl: Row[] = Array.isArray(s.timeline_items) ? s.timeline_items.map((x: Row) => ({ ...x })) : [];
   const iMain = tl.findIndex((x) => tag(x.label) === "메인 일정");
   const iMove = tl.findIndex((x, i) => i < iMain && tag(x.label) === "현장 이동");
   if (iMain < 0 || iMove < 0) return null;
   if (tl.slice(0, iMain + 1).some((x) => (x.done || x.moving) && !/^\[기상/.test(String(x.label || "")))) return null;     // 이미 시작한 일정은 건드리지 않음
+  // 01/02 정밀 점검: 05:30에 이미 지난 출발(새벽 샵 경유 04:35 픽업 등)을 '04:35→04:48'로 고치고 확인을 요청하던 것 → 첫 출발이 지났으면 건드리지 않음
+  const iFirst = tl.findIndex((x, i) => i < iMain && /^(픽업 출발|현장 이동)$/.test(tag(x.label)));
+  if (Number.isFinite(nowMin) && iFirst >= 0 && hm2min(tl[iFirst].time) <= (nowMin as number)) return null;
   const wait = Number((String(tl[iMain].desc || "").match(/(\d+)분 전\(/) || [])[1] ?? 10);
   const buf = Number((String(tl[iMove].desc || "").match(/버퍼 (\d+)분/) || [])[1] ?? 10);
   // 장거리 휴게소 (12-08): 운전 2시간마다 15분 (앱 restStopMin 과 같은 규칙)
@@ -130,7 +133,8 @@ export async function retimeSchedule(route: Route, s: Row, ymd: string) {
   if (iWake >= 0 && firstRun) {
     const prep = Number((String(tl[iWake].desc || "").match(/(\d+)분 전/) || [])[1] ?? 60);
     const w = hm2min(firstRun.time) - prep;
-    if (w >= 0 && min2hm(w) !== tl[iWake].time) { changes.push(`기상·준비 ${tl[iWake].time}→${min2hm(w)}`); tl[iWake].time = min2hm(w); }
+    const wakePast = Number.isFinite(nowMin) && hm2min(tl[iWake].time) <= (nowMin as number);   // 이미 지난 기상은 그대로
+    if (w >= 0 && !wakePast && min2hm(w) !== tl[iWake].time) { changes.push(`기상·준비 ${tl[iWake].time}→${min2hm(w)}`); tl[iWake].time = min2hm(w); }
     // 설명의 '첫 출발(08:53)'도 새 출발 시각으로 (12-10: 시각만 바뀌고 설명은 예전 그대로였음)
     tl[iWake].desc = String(tl[iWake].desc || "").replace(/첫 출발\(\d{1,2}:\d{2}\)/, `첫 출발(${firstRun.time})`);
   }
@@ -206,7 +210,7 @@ export async function run(db: SupabaseClient, send: Sender, nowMs: number, route
       if (s.date !== today.ymd || !s.manager_id || unpaid.has(s.manager_id)) continue;
       if (!(await claim(db, `retime|${s.id}|${today.ymd}`))) continue;
       try {
-        const r = await retimeSchedule(route, s, today.ymd);
+        const r = await retimeSchedule(route, s, today.ymd, today.hh * 60 + today.mm);
         if (!r || !r.timeline) continue;
         const d = new Date(nowMs + 9 * 3600e3);
         const log = {
