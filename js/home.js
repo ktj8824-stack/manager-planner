@@ -2388,6 +2388,11 @@ const Home = {
           if (before && window.hqStore.carryTimelineProgress) schData.timeline = window.hqStore.carryTimelineProgress(before, schData);   // 이미 누른 출발·완료는 그대로 (본사 저장과 같게)
           await soft(() => window.hqStore.updateSchedule(editId, schData));
           this._lastChange = Home.timeDiff(before, schData);
+          // 01/02 정밀 점검: 끝 시각을 바꾸면(녹음 연장 등) 이 현장에서 이어서 출발하는 일정도 다시 계산 (본사 저장의 11/27 규칙과 같게)
+          //   전엔 녹음 20:30까지인데 다음 라디오가 예전 그대로 '19:55 녹음실 출발'로 남았음
+          if (before && before.date === schData.date && String(before.endTime || '') !== String(schData.endTime || '')) {
+            try { this._chainFollowNote = await this._refollowChain(editId, schData); } catch (e) { this._chainFollowNote = ''; }
+          }
           await soft(() => window.hqStore.addStatusLog?.(editId, { label: `[일정 수정] ${title} ${dateVal} ${startVal}`, managerName: window.SupabaseClient?.currentProfile?.name || '', ack: managerId && managerId !== window.SupabaseClient?.currentUser?.id ? { need: true, managerId } : undefined }));
         } else {
           await soft(() => window.hqStore.saveSchedule(schData));
@@ -2397,7 +2402,8 @@ const Home = {
       }
       App.closeModal();
       const diff = editId ? this._lastChange : null; this._lastChange = null;
-      const gone = [this._departGone(schData.id), typeof sleepGapNote === 'function' ? sleepGapNote((window.hqStore?.getSchedules?.() || []).find(x => x && x.id === schData.id) || schData, window.hqStore?.getSchedules?.() || []) : ''].filter(Boolean).join('\n');
+      const follow = this._chainFollowNote || ''; this._chainFollowNote = '';
+      const gone = [follow, this._departGone(schData.id), typeof sleepGapNote === 'function' ? sleepGapNote((window.hqStore?.getSchedules?.() || []).find(x => x && x.id === schData.id) || schData, window.hqStore?.getSchedules?.() || []) : ''].filter(Boolean).join('\n');
       if (ownBefore && !queued) this._tellHqOwnEdit(ownBefore, schData);   // 매니저가 직접 고친 것은 본사에 알림 (기다리지 않음)
       const indieAcc = typeof Plan !== 'undefined' && Plan.isIndie();
       const okTxt = queued ? `기기에 저장했어요 · 인터넷이 연결되면 ${indieAcc ? '서버에 올려요' : '본사에 보내요'}` : editId ? '✅ 일정을 수정했어요' : '✅ 일정이 등록됐어요';
@@ -2420,6 +2426,28 @@ const Home = {
     } finally {
       this._submittingSchedule = false;
     }
+  },
+
+  // 01/02: 앞 일정(id)의 끝 시각이 바뀌면 그 현장에서 이어서 출발하는 같은 날 일정을 다시 저장해 동선을 새로 계산 (출발 = max(계산 출발, 앞 일정 끝))
+  async _refollowChain(id, cur) {
+    const all = window.hqStore?.getSchedules?.() || [];
+    const deps = all.filter(s => s && s.id !== id && s.date === cur.date && s.departure && typeof s.departure === 'object'
+      && s.departure.chained && s.departure.fromScheduleId === id && !['취소', 'cancelled'].includes(s.status));
+    const depOf = (tl) => (Array.isArray(tl) ? tl : []).find(x => x && /^\[(픽업|현장 이동)/.test(String(x.label || '')));
+    const lines = [];
+    for (const d of deps) {
+      const before = depOf(d.timeline);
+      if ((Array.isArray(d.timeline) ? d.timeline : []).some(x => x && (x.done || x.moving))) continue;   // 이미 출발한 일정은 그대로
+      const next = JSON.parse(JSON.stringify(d)); delete next.chainLateMin;
+      try { window.hqStore._previewTL = null; } catch (e) { }
+      try { await window.hqStore.saveSchedule(next); } catch (e) { if (!(e && e.localSaved)) continue; }
+      const saved = (window.hqStore.getSchedules() || []).find(x => x.id === d.id) || next;
+      const a = depOf(saved.timeline);
+      const ot = before ? String(before.time || '').slice(0, 5) : '', nt = a ? String(a.time || '').slice(0, 5) : '';
+      const late = /(\d+)분 늦음/.exec(String((a && a.desc) || ''));
+      if (ot !== nt || late) lines.push(`↪ ${String(d.startTime || '').slice(0, 5)} ${d.title || ''}: 출발 ${ot || '-'} → ${nt || '-'}${late ? ` (약 ${late[1]}분 늦게 도착)` : ''}`);
+    }
+    return lines.join('\n');
   },
 
   // 12/25 대표 결정: 매니저가 본인이 등록한 일정을 고치면 본사 로드톡으로 무엇이 바뀌었는지 보냄
